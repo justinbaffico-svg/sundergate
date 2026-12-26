@@ -438,7 +438,7 @@ function applyEngineSettings(changedKey = null) {
   if (!changedKey || changedKey === "aimAssist") bridge.setOption("aimassist", settings.aimAssist ? 1 : 0);
   if (!changedKey || changedKey === "volMaster") bridge.setVolume("master", settings.volMaster);
   if (!changedKey || changedKey === "volMusic") bridge.setVolume("music", settings.volMusic);
-  if (!changedKey || changedKey === "volEffects") bridge.setVolume("effects", settings.volEffects);
+  if (!changedKey || changedKey === "volEffects") bridge.setVolume("sfx", settings.volEffects);
 }
 
 // ---------- Resize with DPR cap ----------
@@ -524,7 +524,9 @@ async function boot() {
     // Deep link or mock screen routing
     if (initialRoomParam) {
       screens.showScreen("lobby");
-      lobby.connect(initialRoomParam, settings.playerName || "Warden", { mock: isMock });
+      // First visit from a friend's link: ask what to call them, then one tap joins.
+      if (settings.playerName || isMock) lobby.connect(initialRoomParam, settings.playerName || "Warden", { mock: isMock });
+      else screens.promptJoin(initialRoomParam);
     } else if (isMock && initialScreenParam) {
       routeMockScreen(initialScreenParam);
     } else if (isMock) {

@@ -304,6 +304,19 @@ export function createScreens({
     el.hidden = !msg;
   }
 
+  function promptJoin(code) {
+    lobbyData = null;
+    renderLobby();
+    const entry = $("lobby-entry");
+    if (entry) entry.dataset.invite = code;
+    const codeInput = $("lobby-code-input");
+    if (codeInput) codeInput.value = code;
+    const joinBtn = document.querySelector("#lobby-join-form button[type=submit]");
+    if (joinBtn) joinBtn.classList.add("btn-primary");
+    $("btn-create-room")?.classList.remove("btn-primary");
+    $("lobby-player-name")?.focus();
+  }
+
   function renderLobbyStatus() {
     const pill = $("lobby-conn-pill");
     const detail = $("lobby-conn-detail");
@@ -571,7 +584,12 @@ export function createScreens({
       const code = normalizeCode(input?.value);
       if (code.length < 4) return;
       showScreen("lobby");
-      onJoinRoom(code, getSettings().playerName || "Warden");
+      if (getSettings().playerName) onJoinRoom(code, getSettings().playerName);
+      else promptJoin(code);
+    });
+    // Enter in the name box joins the invited room.
+    $("lobby-player-name")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && $("lobby-entry")?.dataset.invite) $("lobby-join-form")?.requestSubmit();
     });
 
     // Hero select actions
@@ -744,6 +762,7 @@ export function createScreens({
     setLobbyConnection,
     setLobbyPing,
     showLobbyError,
+    promptJoin,
     setSelectedKit(kit) {
       selectedKit = kit;
       if (activeScreen === "heroes") renderHeroSelect();

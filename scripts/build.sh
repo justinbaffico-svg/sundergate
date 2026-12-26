@@ -23,6 +23,7 @@ if [[ $what == web || $what == all ]]; then
   rm -rf dist && mkdir -p dist/game
   cp -R web/. dist/
   cp build-web/sundergate.{js,wasm,data} dist/game/
+  gzip -9nc dist/game/sundergate.data > dist/game/sundergate.data.gz
   mkdir -p server/wasm && cp build-web/sg_server.js server/wasm/sg_server.mjs && cp build-web/sg_server.wasm server/wasm/
   du -sh dist | cut -f1
 fi

@@ -92,7 +92,7 @@ export function createBridge({
     try {
       audio.setVolume("master", clamp01(settings.volMaster));
       audio.setVolume("music", clamp01(settings.volMusic));
-      audio.setVolume("effects", clamp01(settings.volEffects));
+      audio.setVolume("sfx", clamp01(settings.volEffects));
     } catch {
       // Defensive guard against audio lane signature differences.
     }
@@ -122,10 +122,24 @@ export function createBridge({
     }
 
     onProgress(0.58, "Loading arena assets...");
+    // Models are served gzipped (about half the size). Emscripten downloads the raw file itself if this fails.
+    let assetPack = null;
+    try {
+      if (typeof DecompressionStream === "function") {
+        const packed = await fetchWithProgress("./game/sundergate.data.gz", (ratio) => {
+          onProgress(0.58 + ratio * 0.3, `Streaming heroes and arena (${Math.round(ratio * 100)}%)...`);
+        });
+        const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
+        assetPack = await new Response(stream).arrayBuffer();
+      }
+    } catch {
+      assetPack = null;
+    }
     let maxDeps = 1;
     mod = await createSundergate({
       canvas,
       ...(wasmBinary ? { wasmBinary } : {}),
+      getPreloadedPackage: (_name, size) => (assetPack && assetPack.byteLength === size ? assetPack : null),
       locateFile: (file) => "./game/" + file,
       setStatus(text) {
         if (!text) return;
