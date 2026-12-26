@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sundergate audio lab</title>
+<!-- Serve the repo root (node tools/audio_test.mjs --serve) and open /tools/audio_lab.html -->
+<style>body{margin:0;padding:16px;background:#14111d;color:#eee;font:14px system-ui}h2{font-size:15px;margin:18px 0 8px;color:#e8c46a}button,select{background:#2a2340;color:#eee;border:1px solid #54467c;border-radius:6px;padding:8px 10px;margin:2px;font:inherit;cursor:pointer}button:active{background:#54467c}label{margin-right:12px;white-space:nowrap}input[type=range]{vertical-align:middle}#info{position:sticky;top:0;background:#14111d;padding:6px 0;font-variant-numeric:tabular-nums;white-space:pre-wrap}table{border-collapse:collapse}td{padding:2px 6px 2px 0}</style>
+<div id="info">loading…</div>
+<div>
+  <label>master <input type="range" data-vol="master" min="0" max="1" step=".01" value="1"></label>
+  <label>music <input type="range" data-vol="music" min="0" max="1" step=".01" value="1"></label>
+  <label>sfx <input type="range" data-vol="sfx" min="0" max="1" step=".01" value="1"></label>
+  <label>distance <input id="dist" type="range" min="0" max="80" value="4"></label>
+  <label>angle <input id="ang" type="range" min="-180" max="180" value="0"></label>
+</div>
+<h2>Match and music</h2>
+<div id="match"></div>
+<div><label>combat heat: press repeatedly <button id="fight">Fight nearby</button></label></div>
+<h2>Heroes (cast / impact / explosion / beam)</h2><table id="heroes"></table>
+<h2>Game events</h2><div id="events"></div>
+<h2>Every sound</h2><div id="all"></div>
+<h2>Menu UI</h2><div id="ui"></div>
+<script type="module">
+import { initAudio, lab } from "../web/js/audio.js";
+const SG = globalThis.SG = { hud() {}, listener() {}, state() {}, event() {} };
+const audio = initAudio(SG), E = lab.EVENT;
+let epoch = 0, sudden = false, level = 0;
+const me = () => ({ i: 0, kit: 0, team: 0, alive: 1, respawn: 0, hp: 500, maxHp: 1000, offer: null });
+const hud = () => SG.hud({ epoch, suddenDeath: sudden, phase: 1, winner: 2, me: me() });
+setInterval(() => { SG.listener(0, 0, 0, 0); if (audio.debug().state === 'playing') hud(); const d = audio.debug(); info.textContent = `context ${d.context}  |  rendered ${d.render.done}/${d.render.total}  |  voices ${d.voices}  |  music ${d.song}${d.pending ? ' → ' + d.pending : ''}  intensity ${d.intensity.toFixed(2)}  |  state ${d.state} epoch ${d.epoch}`; }, 100);
+const pos = () => { const d = +dist.value, a = ang.value * Math.PI / 180; return [Math.cos(a) * d, 0, Math.sin(a) * d]; };
+const ev = (type, o = {}) => { const [x, y, z] = pos(); SG.event(type, o.kit ?? 255, o.slot ?? 0, o.sub ?? 0, o.team ?? 0, o.src ?? 1, o.dst ?? 0xFFFF, x, y, z, o.value ?? 0); };
+const btn = (parent, text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => { audio.unlock(); fn(); }; parent.append(b); return b; };
+const state = s => { SG.state(s); if (s === 'playing') hud(); };
+for (const [t, f] of [['Menu (attract)', () => state('attract')], ['Start match', () => { state('playing'); ev(E.MATCH_START); }], ['Genesis', () => { epoch = 0; hud(); }], ['Fracture', () => { epoch = 1; hud(); }], ['Inferno', () => { epoch = 2; hud(); }], ['Ascension', () => { epoch = 3; hud(); }],
+  ['Sundering (10 s)', () => { const next = Math.min(3, epoch + 1); ev(E.SUNDER_WARN, { sub: next }); setTimeout(() => ev(E.SUNDER_BLAST, { sub: next }), 3000); setTimeout(() => { epoch = next; ev(E.SUNDER_REBUILD, { sub: next }); hud(); }, 5000); }],
+  ['Sudden death', () => { sudden = !sudden; if (sudden) ev(E.SUDDEN_DEATH); hud(); }], ['Victory', () => ev(E.MATCH_END, { team: 0 })], ['Defeat', () => ev(E.MATCH_END, { team: 1 })]]) btn(match, t, f);
+fight.onclick = () => { audio.unlock(); for (let i = 0; i < 5; i++) setTimeout(() => ev(E.EXPLOSION, { value: 1 + Math.random() * 2, kit: Math.random() * 10 | 0, slot: 1 }), i * 180); };
+lab.HERO_NAMES.forEach((name, kit) => {
+  const tr = heroes.insertRow(); tr.insertCell().textContent = name;
+  for (const [slot, label] of [[0, 'B'], [1, '1'], [2, '2'], [3, '3'], [4, 'U'], [5, 'dash']]) {
+    const td = tr.insertCell();
+    btn(td, label, () => { ev(E.CAST, { kit, slot, src: 0 }); });
+    if (slot < 5) { btn(td, 'hit', () => ev(E.IMPACT, { kit, slot, dst: 6 })); btn(td, 'boom', () => ev(E.EXPLOSION, { kit, slot, value: [1.2, 3, 5, 4, 7][slot] })); }
+  }
+});
+const G = [['explosion r1', E.EXPLOSION, { value: 1 }], ['r3', E.EXPLOSION, { value: 3 }], ['r5', E.EXPLOSION, { value: 5 }], ['r9', E.EXPLOSION, { value: 9 }], ['terrain hit', E.IMPACT, { value: 2 }], ['structure down', E.STRUCTURE_DOWN, { dst: 200 }], ['tower fire', E.CAST, { src: 200 }], ['tower bolt hit', E.IMPACT, { src: 200, dst: 0 }],
+  ['titan spawn', E.TITAN_SPAWN], ['titan slam', E.TITAN_SLAM], ['titan captured', E.TITAN_CAPTURED], ['minion hit', E.DAMAGE, { src: 100, dst: 101, value: 20 }], ['minion die', E.DEATH, { dst: 101 }], ['land', E.LAND, { src: 0, value: 12 }], ['jump', E.JUMP, { src: 0 }], ['dash', E.DASH, { src: 0 }], ['pickup', E.PICKUP, { src: 0, dst: 0 }],
+  ['level up', E.LEVEL_UP, { dst: 0 }], ['augment', E.AUGMENT, { dst: 0 }], ['hit marker', E.DAMAGE, { src: 0, dst: 6, value: 40 }], ['crit', E.DAMAGE, { src: 0, dst: 6, sub: 1, value: 90 }], ['take damage', E.DAMAGE, { src: 6, dst: 0, value: 80 }], ['heal', E.HEAL, { dst: 0, value: 120 }], ['stunned', E.STATUS, { dst: 0, sub: 1 }],
+  ['death', E.DEATH, { dst: 0, src: 6 }], ['kill', E.DEATH, { dst: 6, src: 0 }], ['ring-out', E.DEATH, { dst: 6, src: 0, sub: 1 }], ['respawn', E.RESPAWN, { dst: 0 }], ['streak 2', E.STREAK, { src: 0, value: 2 }], ['streak 3', E.STREAK, { src: 0, value: 3 }], ['streak 4', E.STREAK, { src: 0, value: 4 }], ['streak 5', E.STREAK, { src: 0, value: 5 }], ['wave', E.WAVE], ['ping', E.PING]];
+for (const [t, type, o] of G) btn(events, t, () => { if (audio.debug().state !== 'playing') state('playing'); ev(type, o); });
+for (const n of lab.SFX_NAMES) btn(all, n, () => audio.ui(n));
+for (const n of ['click', 'hover', 'confirm', 'back', 'error', 'open', 'close']) btn(document.getElementById('ui'), n, () => audio.ui(n));
+for (const r of document.querySelectorAll('[data-vol]')) r.oninput = () => audio.setVolume(r.dataset.vol, +r.value);
+</script>
+</html>
