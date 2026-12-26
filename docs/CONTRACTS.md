@@ -14,8 +14,8 @@ If a contract is wrong or missing something, make the smallest additive change a
 | models | `assets/blender/heroes/**`, `assets/runtime/hero_*.glb` |
 | props | `assets/blender/props/**`, `assets/runtime/{minion,tower,gate,titan,turret,relic}*.glb` |
 | net | `src/net/**`, `src/server/**`, `src/client/net_session.cpp`, `server/**`, `wrangler.jsonc`, `tests/test_net.cpp`, `tools/net_*` |
-| ui | `web/**` except `web/js/audio.js` |
-| audio | `web/js/audio.js`, `tools/audio_lab.html`, `tools/audio_test.mjs` |
+| ui | `web/**` except the audio files |
+| audio | `web/js/audio.js`, `web/js/audio/**`, `web/audio/**`, `assets/audio/**`, `tools/audio_*` |
 | lead | `src/client/{main,camera,bridge,local_session}*`, `src/core/**`, `CMakeLists.txt`, `scripts/**`, `docs/**`, integration |
 
 CMake globs sources, so new files need no CMake edits.
@@ -58,10 +58,14 @@ Module: `dist/game/sundergate.js` exports `createSundergate(opts)` (MODULARIZE, 
 |---|---|
 | `SG.hud(obj)` | 15 Hz, parsed HUD object below |
 | `SG.event(type, kit, slot, sub, team, src, dst, x, y, z, value)` | every `GameEvent`, for audio, kill feed, rumble |
+| `SG.world(kind, material, x, y, z, size)` | destruction for audio, merged per kind and material: at most one call per pair every 100 ms, nothing beyond 80 m, silent in attract mode. kind: `WorldEventType` (0 block broken, 1 returning, 2 set, 3 carved, 4 filled); material: `Material`; position: volume-weighted centre leaning toward the camera; size: radius in metres of one lump holding everything merged |
 | `SG.listener(x, y, z, yaw)` | camera pose, 15 Hz |
 | `SG.netSend(Uint8Array)` | binary frame to the server |
 | `SG.data(obj)` | once at boot: `{heroes:[{id,name,title,role,blurb,difficulty,ranged,color,accent,passive:{name,desc},abilities:[{name,desc,cd}x5]}], augments:[{id,name,desc,rarity}]}` |
 | `SG.state(name)` | `attract`, `playing`, `ended` |
+
+**JS audio API** (`SG.audio`, set by `web/js/audio.js`): `ui(name)` plays a menu sound (`click hover confirm back error open close`), `setVolume("master"|"music"|"sfx", 0..1)`,
+`unlock()` inside a user gesture, `debug()` diagnostics, `trace(fn)` receives every sound played, dropped (with the reason) or stopped. It wraps `SG.event/world/listener/hud/state`, so other scripts may assign those at any time.
 
 **HUD object**
 ```
