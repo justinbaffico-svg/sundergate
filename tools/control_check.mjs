@@ -1,0 +1,59 @@
+// Exercise the real DOM, input and HUD with deterministic RAF and a recording bridge.
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import path from "node:path";
+
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+try {
+  const page = await browser.newPage({ viewport: { width: 844, height: 390 } });
+  page.on("pageerror", err => { throw err; });
+  await page.route("http://localhost/**", route => {
+    const file = new URL(route.request().url()).pathname;
+    if (file === "/js/audio.js") return route.fulfill({ body: "", contentType: "text/javascript" });
+    if (file === "/game/sundergate.js") return route.fulfill({ contentType: "text/javascript", body: `
+      export default () => ({
+        _sg_boot: () => 1, _sg_start_solo: () => SG.state("playing"),
+        _sg_input: (...args) => window.cmd = args,
+        ccall: () => {},
+      })` });
+    if (file.startsWith("/game/")) return route.fulfill({ body: "" });
+    return route.fulfill({ path: path.join("web", file === "/" ? "index.html" : file) });
+  });
+  await page.addInitScript(() => {
+    let queue = [], now = 0;
+    window.requestAnimationFrame = fn => queue.push(fn);
+    window.frame = (ms = 7) => {
+      now += ms;
+      const batch = queue;
+      queue = [];
+      batch.forEach(fn => fn(now));
+      return window.cmd;
+    };
+    window.pad = { id: "Xbox Wireless Controller", index: 0, connected: true, axes: [0, 0, 0, 0], buttons: [] };
+    navigator.getGamepads = () => [pad];
+  });
+  await page.goto("http://localhost/");
+  await page.waitForFunction(() => window.M, null, { polling: 20 });
+  const results = await page.evaluate(() => {
+    document.querySelector("#btn-play-solo").click();
+    document.querySelector("#btn-heroes-start").click();
+    const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+    const canvas = document.querySelector("canvas");
+    const pointer = (el, type, id, x, y) =>
+      el.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y }));
+    HTMLElement.prototype.setPointerCapture = () => {}; // synthetic pointers
+    frame();
+    key("keydown", "KeyQ");
+    key("keyup", "KeyQ");
+    canvas.dispatchEvent(new MouseEvent("mousedown", { button: 2, bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent("mouseup", { button: 2, bubbles: true }));
+    const ability = document.querySelector(".t-btn-ab3");
+    pointer(ability, "pointerdown", 3, 0, 0);
+    pointer(ability, "pointerup", 3, 0, 0);
+    return { taps: frame()[4], released: frame()[4] };
+  });
+  assert.deepEqual(results, { taps: 2 | 4 | 8, released: 0 });
+  console.log("Control checks passed");
+} finally {
+  await browser.close();
+}

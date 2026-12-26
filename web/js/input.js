@@ -200,6 +200,7 @@ export function createInputController({
     setDevice(0);
     if (!keysDown.has(e.code)) {
       keysDown.add(e.code);
+      pulseButtons |= boundButtons(kb);
       if (e.code === kb.aug1) onAugmentPick(0);
       else if (e.code === kb.aug2) onAugmentPick(1);
       else if (e.code === kb.aug3) onAugmentPick(2);
@@ -231,6 +232,7 @@ export function createInputController({
     const settings = getSettings();
     const code = `Mouse${e.button}`;
     mouseDown.add(code);
+    pulseButtons |= boundButtons(settings.keybinds);
 
     if (e.button === 0 && settings.tapToAttack) {
       tapAttackUntil = performance.now() + 260;
@@ -407,6 +409,7 @@ export function createInputController({
         touchState.firePointerId = e.pointerId;
         touchState.fireLastX = e.clientX;
         touchState.fireLastY = e.clientY;
+        pulseButtons |= Button.BASIC;
         touchState.buttons |= Button.BASIC;
         fireBtn.classList.add("is-pressed");
         fireBtn.setPointerCapture?.(e.pointerId);
@@ -446,6 +449,7 @@ export function createInputController({
         e.stopPropagation();
         setDevice(2);
         vibrate(mask === Button.ULT ? 26 : 12);
+        pulseButtons |= mask;
         touchState.buttonPointers.set(e.pointerId, { mask, el: btn });
         recomputeTouchButtonMask();
         btn.classList.add("is-pressed");
@@ -654,6 +658,22 @@ export function createInputController({
     return code.startsWith("Mouse") ? mouseDown.has(code) : keysDown.has(code);
   }
 
+  function boundButtons(kb) {
+    let buttons = 0;
+    if (isBoundDown(kb.basic) || isBoundDown(kb.basicAlt)) buttons |= Button.BASIC;
+    if (isBoundDown(kb.ab1) || isBoundDown(kb.ab1Alt)) buttons |= Button.AB1;
+    if (isBoundDown(kb.ab2)) buttons |= Button.AB2;
+    if (isBoundDown(kb.ab3)) buttons |= Button.AB3;
+    if (isBoundDown(kb.ult)) buttons |= Button.ULT;
+    if (isBoundDown(kb.jump)) buttons |= Button.JUMP;
+    if (isBoundDown(kb.dash) || keysDown.has("ShiftRight")) buttons |= Button.DASH;
+    if (isBoundDown(kb.ping) || mouseDown.has("Mouse1")) buttons |= Button.PING;
+    if (isBoundDown(kb.aug1)) buttons |= Button.AUG1;
+    if (isBoundDown(kb.aug2)) buttons |= Button.AUG2;
+    if (isBoundDown(kb.aug3)) buttons |= Button.AUG3;
+    return buttons;
+  }
+
   function tick(now) {
     const dt = Math.min(0.1, Math.max(0.001, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
@@ -679,17 +699,8 @@ export function createInputController({
       let buttons = pulseButtons;
       pulseButtons = 0;
 
-      if (isBoundDown(kb.basic) || isBoundDown(kb.basicAlt) || now < tapAttackUntil) buttons |= Button.BASIC;
-      if (isBoundDown(kb.ab1) || isBoundDown(kb.ab1Alt)) buttons |= Button.AB1;
-      if (isBoundDown(kb.ab2)) buttons |= Button.AB2;
-      if (isBoundDown(kb.ab3)) buttons |= Button.AB3;
-      if (isBoundDown(kb.ult)) buttons |= Button.ULT;
-      if (isBoundDown(kb.jump)) buttons |= Button.JUMP;
-      if (isBoundDown(kb.dash) || keysDown.has("ShiftRight")) buttons |= Button.DASH;
-      if (isBoundDown(kb.ping) || mouseDown.has("Mouse1")) buttons |= Button.PING;
-      if (isBoundDown(kb.aug1)) buttons |= Button.AUG1;
-      if (isBoundDown(kb.aug2)) buttons |= Button.AUG2;
-      if (isBoundDown(kb.aug3)) buttons |= Button.AUG3;
+      buttons |= boundButtons(kb);
+      if (now < tapAttackUntil) buttons |= Button.BASIC;
 
       // Merge touch input
       if (Math.abs(touchState.moveX) > 0.01 || Math.abs(touchState.moveY) > 0.01) {
