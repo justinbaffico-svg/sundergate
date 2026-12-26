@@ -498,8 +498,8 @@ export function createInputController({
   // ---------- Gamepad polling & UI Navigation ----------
   function detectPadBrand(gp) {
     const id = (gp?.id || "").toLowerCase();
-    if (/dualsense|dualshock|playstation|054c|sony|wireless controller/.test(id)) return "ps";
     if (/xbox|xinput|045e|microsoft/.test(id)) return "xbox";
+    if (/dualsense|dualshock|playstation|054c|sony|wireless controller/.test(id)) return "ps";
     return "ps";
   }
 
@@ -511,18 +511,15 @@ export function createInputController({
     return [(x / mag) * curved, (y / mag) * curved];
   }
 
-  function navigateUiWithGamepad(dir) {
-    const focusables = Array.from(
-      document.querySelectorAll(
-        ".screen.is-active button:not([disabled]), .screen.is-active [tabindex='0'], .screen.is-active input:not([disabled]), .modal.is-open button:not([disabled]), .modal.is-open input:not([disabled])"
-      )
-    ).filter((el) => el.offsetParent !== null);
-    if (!focusables.length) return;
+  function menuScope() {
+    return document.querySelector(".modal.is-open") || document.querySelector(".hud-overlay.is-open")
+      || document.querySelector(".screen.is-active");
+  }
 
-    const modal = document.querySelector(".modal.is-open");
-    const scoped = modal
-      ? focusables.filter((el) => modal.contains(el))
-      : focusables;
+  function navigateUiWithGamepad(dir) {
+    const scoped = Array.from(menuScope()?.querySelectorAll(
+      "button:not([disabled]), [tabindex='0'], input:not([disabled]), select:not([disabled])"
+    ) || []).filter(el => el.offsetParent !== null);
     if (!scoped.length) return;
 
     const cur = document.activeElement;
@@ -633,11 +630,11 @@ export function createInputController({
       if (edge(0)) {
         // Cross / A -> activate focused control
         const el = document.activeElement;
-        if (el && el !== document.body && typeof el.click === "function") el.click();
+        if (el && menuScope()?.contains(el) && typeof el.click === "function") el.click();
       }
       if (edge(1)) {
         // Circle / B -> close open modal or go back
-        const closeBtn = document.querySelector(".modal.is-open [data-close-modal], .screen.is-active [data-back]");
+        const closeBtn = menuScope()?.querySelector("[data-close-modal], [data-back]");
         if (closeBtn) closeBtn.click();
       }
       if (edge(4) || edge(5)) {

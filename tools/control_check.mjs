@@ -116,6 +116,24 @@ try {
     return [title, document.querySelector("#hud-announcer-text").textContent];
   });
   assert.deepEqual(announcements, ["RING-OUT", "Hero 0 (2 eliminations)"]);
+  const padResult = await page.evaluate(() => {
+    function press(index) {
+      pad.buttons[index] = { pressed: true };
+      const cmd = frame();
+      pad.buttons = [];
+      frame();
+      return cmd[4];
+    }
+    const bits = [7, 6, 4, 5, 3, 0, 1, 14, 12, 15, 13].map(press);
+    SG.state("ended");
+    press(13);
+    const selected = document.activeElement.id;
+    press(0);
+    return { bits, selected, state: gameState };
+  });
+  assert.deepEqual(padResult, {
+    bits: [1,2,4,8,16,32,64,128,256,512,1024], selected: "end-play-again", state: "playing"
+  });
   console.log("Control checks passed");
 } finally {
   await browser.close();
