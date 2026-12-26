@@ -77,6 +77,7 @@ export function createLobbyClient({
     const clean = normalizeCode(code);
     if (mockMode) return { exists: true, state: "lobby", players: 3 };
     const res = await fetch(`/api/rooms/${encodeURIComponent(clean)}`);
+    if (res.status === 404) return { exists: false };
     if (!res.ok) {
       throw new Error(`Unable to check room ${clean} (HTTP ${res.status}).`);
     }
@@ -103,6 +104,13 @@ export function createLobbyClient({
     openSocket();
   }
 
+  function stopRetrying(text) {
+    disconnect();
+    setStatus("error", text);
+    onLobbyUpdate(null);
+    onError(text);
+  }
+
   function openSocket() {
     clearTimers();
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -118,9 +126,9 @@ export function createLobbyClient({
       return;
     }
 
+    const socket = ws;
     ws.addEventListener("open", () => {
-      reconnectAttempt = 0;
-      setStatus("connected", `Connected to ${roomCode}`);
+      if (socket !== ws) return;
       const hello = { t: "hello", name: myName };
       if (myToken) hello.token = myToken;
       sendJson(hello);
@@ -131,6 +139,7 @@ export function createLobbyClient({
     });
 
     ws.addEventListener("message", (ev) => {
+      if (socket !== ws) return;
       if (ev.data instanceof ArrayBuffer) {
         onBinaryFrame(new Uint8Array(ev.data));
         return;
@@ -149,11 +158,18 @@ export function createLobbyClient({
       // Close event handles reconnect/error state cleanly.
     });
 
-    ws.addEventListener("close", (ev) => {
+    ws.addEventListener("close", async (ev) => {
+      if (socket !== ws) return;
       clearTimers();
-      if (intentionalClose) {
-        setStatus("idle");
-        return;
+      if (ev.code === 4000 && ev.reason === "Reconnected")
+        return stopRetrying("This player joined from another tab.");
+      if (ev.code === 4000 && ev.reason === "Room expired")
+        return stopRetrying("This room has expired.");
+      if (ev.code === 1006) {
+        // Browsers hide the status of a rejected WebSocket upgrade.
+        const info = await probeRoom(roomCode).catch(() => null);
+        if (socket !== ws) return;
+        if (info && !info.exists) return stopRetrying(`Room ${roomCode} was not found.`);
       }
       const delay = RECONNECT_DELAYS[Math.min(reconnectAttempt, RECONNECT_DELAYS.length - 1)];
       reconnectAttempt++;
@@ -168,6 +184,8 @@ export function createLobbyClient({
   function handleServerMessage(msg) {
     switch (msg.t) {
       case "welcome": {
+        reconnectAttempt = 0;
+        setStatus("connected", `Connected to ${roomCode}`);
         myId = msg.id || myId;
         myToken = msg.token || myToken;
         roomCode = normalizeCode(msg.code || roomCode);
@@ -205,10 +223,9 @@ export function createLobbyClient({
       }
       case "error": {
         const text = msg.msg || msg.code || "Lobby error";
-        if (msg.code === "NOT_FOUND" || msg.code === "FULL") {
-          intentionalClose = true;
-          clearRoomSession(roomCode);
-          setStatus("error", text);
+        if (["not_found", "full", "ended", "hello"].includes(msg.code?.toLowerCase())) {
+          if (msg.code === "not_found") clearRoomSession(roomCode);
+          return stopRetrying(text);
         }
         onError(text);
         break;

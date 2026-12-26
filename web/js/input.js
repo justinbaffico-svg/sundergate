@@ -39,6 +39,7 @@ export function createInputController({
 
   // One-shot button pulses (for tap-to-attack, augment click, touch ping)
   let pulseButtons = 0;
+  let resetTouch;
 
   // Key rebinding hook
   let rebindCallback = null;
@@ -85,6 +86,7 @@ export function createInputController({
   }
 
   function syncTouchVisibility() {
+    if (!isPlaying() || isPaused()) resetGameplay();
     if (!touchLayer) return;
     const settings = getSettings();
     const wantTouch =
@@ -200,6 +202,7 @@ export function createInputController({
     setDevice(0);
     if (!keysDown.has(e.code)) {
       keysDown.add(e.code);
+      pulseButtons |= boundButtons(kb);
       if (e.code === kb.aug1) onAugmentPick(0);
       else if (e.code === kb.aug2) onAugmentPick(1);
       else if (e.code === kb.aug3) onAugmentPick(2);
@@ -231,6 +234,7 @@ export function createInputController({
     const settings = getSettings();
     const code = `Mouse${e.button}`;
     mouseDown.add(code);
+    pulseButtons |= boundButtons(settings.keybinds);
 
     if (e.button === 0 && settings.tapToAttack) {
       tapAttackUntil = performance.now() + 260;
@@ -278,15 +282,23 @@ export function createInputController({
   }
 
   function onPointerLock() {
+    if (pointerLocked && document.pointerLockElement !== canvas) resetGameplay();
     pointerLocked = document.pointerLockElement === canvas;
     onPointerLockChange?.(pointerLocked);
   }
 
-  function onBlur() {
+  function resetGameplay() {
     keysDown.clear();
     mouseDown.clear();
     mouseDragLook = false;
-    if (tabHeld) {
+    lookAccumX = lookAccumY = tapAttackUntil = pulseButtons = 0;
+    resetTouch?.();
+  }
+
+  function onBlur() {
+    resetGameplay();
+    if (tabHeld || padScoreHeld) {
+      padScoreHeld = false;
       tabHeld = false;
       onScoreboardToggle(false);
     }
@@ -318,6 +330,14 @@ export function createInputController({
         stickKnob.style.transform = "translate3d(0, 0, 0)";
       }
     }
+
+    resetTouch = () => {
+      resetStick();
+      touchState.lookPointerId = touchState.firePointerId = null;
+      touchState.buttonPointers.clear();
+      touchState.buttons = 0;
+      for (const btn of actionBtns) btn.classList.remove("is-pressed");
+    };
 
     function updateStick(clientX, clientY) {
       const dx = clientX - touchState.stickOriginX;
@@ -364,6 +384,7 @@ export function createInputController({
       };
       stickZone.addEventListener("pointerup", endStick);
       stickZone.addEventListener("pointercancel", endStick);
+      stickZone.addEventListener("lostpointercapture", endStick);
     }
 
     if (lookZone) {
@@ -395,6 +416,7 @@ export function createInputController({
       };
       lookZone.addEventListener("pointerup", endLook);
       lookZone.addEventListener("pointercancel", endLook);
+      lookZone.addEventListener("lostpointercapture", endLook);
     }
 
     // Fire button with simultaneous aim-drag while held
@@ -407,6 +429,7 @@ export function createInputController({
         touchState.firePointerId = e.pointerId;
         touchState.fireLastX = e.clientX;
         touchState.fireLastY = e.clientY;
+        pulseButtons |= Button.BASIC;
         touchState.buttons |= Button.BASIC;
         fireBtn.classList.add("is-pressed");
         fireBtn.setPointerCapture?.(e.pointerId);
@@ -432,6 +455,7 @@ export function createInputController({
       };
       fireBtn.addEventListener("pointerup", endFire);
       fireBtn.addEventListener("pointercancel", endFire);
+      fireBtn.addEventListener("lostpointercapture", endFire);
     }
 
     // Other thumb-arc ability buttons
@@ -446,6 +470,7 @@ export function createInputController({
         e.stopPropagation();
         setDevice(2);
         vibrate(mask === Button.ULT ? 26 : 12);
+        pulseButtons |= mask;
         touchState.buttonPointers.set(e.pointerId, { mask, el: btn });
         recomputeTouchButtonMask();
         btn.classList.add("is-pressed");
@@ -460,6 +485,7 @@ export function createInputController({
       };
       btn.addEventListener("pointerup", endBtn);
       btn.addEventListener("pointercancel", endBtn);
+      btn.addEventListener("lostpointercapture", endBtn);
     }
 
     function recomputeTouchButtonMask() {
@@ -472,8 +498,8 @@ export function createInputController({
   // ---------- Gamepad polling & UI Navigation ----------
   function detectPadBrand(gp) {
     const id = (gp?.id || "").toLowerCase();
-    if (/dualsense|dualshock|playstation|054c|sony|wireless controller/.test(id)) return "ps";
     if (/xbox|xinput|045e|microsoft/.test(id)) return "xbox";
+    if (/dualsense|dualshock|playstation|054c|sony|wireless controller/.test(id)) return "ps";
     return "ps";
   }
 
@@ -485,18 +511,15 @@ export function createInputController({
     return [(x / mag) * curved, (y / mag) * curved];
   }
 
-  function navigateUiWithGamepad(dir) {
-    const focusables = Array.from(
-      document.querySelectorAll(
-        ".screen.is-active button:not([disabled]), .screen.is-active [tabindex='0'], .screen.is-active input:not([disabled]), .modal.is-open button:not([disabled]), .modal.is-open input:not([disabled])"
-      )
-    ).filter((el) => el.offsetParent !== null);
-    if (!focusables.length) return;
+  function menuScope() {
+    return document.querySelector(".modal.is-open") || document.querySelector(".hud-overlay.is-open")
+      || document.querySelector(".screen.is-active");
+  }
 
-    const modal = document.querySelector(".modal.is-open");
-    const scoped = modal
-      ? focusables.filter((el) => modal.contains(el))
-      : focusables;
+  function navigateUiWithGamepad(dir) {
+    const scoped = Array.from(menuScope()?.querySelectorAll(
+      "button:not([disabled]), [tabindex='0'], input:not([disabled]), select:not([disabled])"
+    ) || []).filter(el => el.offsetParent !== null);
     if (!scoped.length) return;
 
     const cur = document.activeElement;
@@ -547,7 +570,14 @@ export function createInputController({
       gp = pads.find((p) => p && p.connected);
       if (gp) activeGamepadIndex = gp.index;
     }
-    if (!gp || !gp.connected) return null;
+    if (!gp || !gp.connected) {
+      if (padScoreHeld) {
+        padScoreHeld = false;
+        onScoreboardToggle(false);
+      }
+      prevPadButtons.fill(false);
+      return null;
+    }
 
     const settings = getSettings();
     const dz = settings.padDeadzone ?? 0.16;
@@ -572,6 +602,13 @@ export function createInputController({
       onPauseToggle();
     }
 
+    // The scoreboard itself pauses gameplay input. Still observe its release.
+    const scoreDown = bPressed(8) || bPressed(17);
+    if (padScoreHeld && !scoreDown) {
+      padScoreHeld = false;
+      onScoreboardToggle(false);
+    }
+
     // Menu UI navigation when not actively playing
     if (!isPlaying() || isPaused()) {
       let navDir = null;
@@ -593,11 +630,11 @@ export function createInputController({
       if (edge(0)) {
         // Cross / A -> activate focused control
         const el = document.activeElement;
-        if (el && el !== document.body && typeof el.click === "function") el.click();
+        if (el && menuScope()?.contains(el) && typeof el.click === "function") el.click();
       }
       if (edge(1)) {
         // Circle / B -> close open modal or go back
-        const closeBtn = document.querySelector(".modal.is-open [data-close-modal], .screen.is-active [data-back]");
+        const closeBtn = menuScope()?.querySelector("[data-close-modal], [data-back]");
         if (closeBtn) closeBtn.click();
       }
       if (edge(4) || edge(5)) {
@@ -629,7 +666,6 @@ export function createInputController({
     if (edge(12)) { buttons |= Button.AUG2; onAugmentPick(1); }
     if (edge(15)) { buttons |= Button.AUG3; onAugmentPick(2); }
 
-    const scoreDown = bPressed(8) || bPressed(17);
     if (scoreDown !== padScoreHeld) {
       padScoreHeld = scoreDown;
       onScoreboardToggle(scoreDown);
@@ -652,6 +688,22 @@ export function createInputController({
   function isBoundDown(code) {
     if (!code) return false;
     return code.startsWith("Mouse") ? mouseDown.has(code) : keysDown.has(code);
+  }
+
+  function boundButtons(kb) {
+    let buttons = 0;
+    if (isBoundDown(kb.basic) || isBoundDown(kb.basicAlt)) buttons |= Button.BASIC;
+    if (isBoundDown(kb.ab1) || isBoundDown(kb.ab1Alt)) buttons |= Button.AB1;
+    if (isBoundDown(kb.ab2)) buttons |= Button.AB2;
+    if (isBoundDown(kb.ab3)) buttons |= Button.AB3;
+    if (isBoundDown(kb.ult)) buttons |= Button.ULT;
+    if (isBoundDown(kb.jump)) buttons |= Button.JUMP;
+    if (isBoundDown(kb.dash) || keysDown.has("ShiftRight")) buttons |= Button.DASH;
+    if (isBoundDown(kb.ping) || mouseDown.has("Mouse1")) buttons |= Button.PING;
+    if (isBoundDown(kb.aug1)) buttons |= Button.AUG1;
+    if (isBoundDown(kb.aug2)) buttons |= Button.AUG2;
+    if (isBoundDown(kb.aug3)) buttons |= Button.AUG3;
+    return buttons;
   }
 
   function tick(now) {
@@ -679,17 +731,8 @@ export function createInputController({
       let buttons = pulseButtons;
       pulseButtons = 0;
 
-      if (isBoundDown(kb.basic) || isBoundDown(kb.basicAlt) || now < tapAttackUntil) buttons |= Button.BASIC;
-      if (isBoundDown(kb.ab1) || isBoundDown(kb.ab1Alt)) buttons |= Button.AB1;
-      if (isBoundDown(kb.ab2)) buttons |= Button.AB2;
-      if (isBoundDown(kb.ab3)) buttons |= Button.AB3;
-      if (isBoundDown(kb.ult)) buttons |= Button.ULT;
-      if (isBoundDown(kb.jump)) buttons |= Button.JUMP;
-      if (isBoundDown(kb.dash) || keysDown.has("ShiftRight")) buttons |= Button.DASH;
-      if (isBoundDown(kb.ping) || mouseDown.has("Mouse1")) buttons |= Button.PING;
-      if (isBoundDown(kb.aug1)) buttons |= Button.AUG1;
-      if (isBoundDown(kb.aug2)) buttons |= Button.AUG2;
-      if (isBoundDown(kb.aug3)) buttons |= Button.AUG3;
+      buttons |= boundButtons(kb);
+      if (now < tapAttackUntil) buttons |= Button.BASIC;
 
       // Merge touch input
       if (Math.abs(touchState.moveX) > 0.01 || Math.abs(touchState.moveY) > 0.01) {
@@ -736,6 +779,7 @@ export function createInputController({
   window.addEventListener("mouseup", onMouseUp);
   window.addEventListener("mousemove", onMouseMove);
   window.addEventListener("blur", onBlur);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) onBlur(); });
   canvas?.addEventListener("contextmenu", (e) => {
     if (isPlaying()) e.preventDefault();
   });

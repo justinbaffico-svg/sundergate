@@ -651,20 +651,18 @@ export function createScreens({
     });
 
     // Modal tabs & close buttons
+    function dismissModal() {
+      const wasPause = activeModal === "pause";
+      closeModal();
+      if (wasPause) onResumeMatch();
+      else if (activeScreen === "playing") openModal("pause");
+    }
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const wasPause = activeModal === "pause";
-        closeModal();
-        if (wasPause) onResumeMatch();
-      });
+      btn.addEventListener("click", dismissModal);
     });
     document.querySelectorAll(".modal").forEach((modal) => {
       modal.addEventListener("click", (e) => {
-        if (e.target === modal) {
-          const wasPause = activeModal === "pause";
-          closeModal();
-          if (wasPause) onResumeMatch();
-        }
+        if (e.target === modal) dismissModal();
       });
     });
     document.querySelectorAll(".tab-bar").forEach((bar) => {

@@ -69,6 +69,7 @@ export default {
 // Only creation and release go through this object. Persist small leases so a
 // cold registry still enforces concurrent and daily limits. No per-tick writes.
 export class Registry {
+  private checked = new Map<string, number>();
   constructor(
     private ctx: DurableObjectState,
     private env: Env,
@@ -84,16 +85,29 @@ export class Registry {
     const now = Date.now(),
       ip = req.headers.get("X-IP");
     sql.exec("DELETE FROM leases WHERE born<=?", now - 86400000);
-    const { total, daily, concurrent } = sql
-      .exec(
-        "SELECT COUNT(*) total, COUNT(*) FILTER(WHERE ip=?) daily, " +
-          "COUNT(*) FILTER(WHERE ip=? AND active=1 AND born>?) concurrent FROM leases",
-        ip,
-        ip,
-        now - ttl,
-      )
-      .one();
-    if (Number(total) >= 200 || Number(daily) >= 25 || Number(concurrent) >= 3)
+    const limits = () => sql.exec(
+      "SELECT COUNT(*) total, COUNT(*) FILTER(WHERE ip=?) daily, " +
+        "COUNT(*) FILTER(WHERE ip=? AND active=1 AND born>?) concurrent FROM leases",
+      ip, ip, now - ttl,
+    ).one();
+    let counts = limits();
+    // An isolate restart loses the in-memory rooms and their release timers.
+    // Verify only at the concurrent cap, at most once per minute per capped IP.
+    if (ip && Number(counts.concurrent) >= 3 && Number(counts.daily) < 25 && Number(counts.total) < 200 &&
+        now - (this.checked.get(ip) ?? 0) >= 60000) {
+      for (const [key, at] of this.checked) if (now - at >= 60000) this.checked.delete(key);
+      this.checked.set(ip, now);
+      const leases = sql.exec(
+        "SELECT code FROM leases WHERE ip=? AND active=1 AND born>? AND born<=? LIMIT 3",
+        ip, now - ttl, now - 60000,
+      ).toArray();
+      await Promise.all(leases.map(async ({ code }) => {
+        const result = await room(this.env, String(code)).fetch("https://internal/status").catch(() => null);
+        if (result?.status === 404) sql.exec("UPDATE leases SET active=0 WHERE code=?", code);
+      }));
+      counts = limits(); // another request may have created a room during the probes
+    }
+    if (Number(counts.total) >= 200 || Number(counts.daily) >= 25 || Number(counts.concurrent) >= 3)
       return json({ error: "Room limit reached. Try again later." }, 429);
     let code: string;
     do {
@@ -272,6 +286,12 @@ export class Room {
         left: 0,
       };
       this.players.push(p);
+    }
+    // Disconnected lobby picks are available to others. Respect a newer claim.
+    const kit = p.kit;
+    if (this.state === "lobby" && kit >= 0 && this.players.some((q) => q !== p && q.socket && q.kit === kit)) {
+      p.kit = -1;
+      p.ready = false;
     }
     this.empty = 0;
     this.host ||= p.id;

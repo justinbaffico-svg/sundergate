@@ -21,7 +21,7 @@ import {
 import { formatBindLabel } from "./storage.js";
 
 const STREAK_LABELS = [
-  "", "", "",
+  "", "", "KILL STREAK",
   "KILLING SPREE",
   "RAMPAGE",
   "UNSTOPPABLE",
@@ -200,6 +200,7 @@ export function createHud({
 
   // Button wiring
   els.clockBtn?.addEventListener("click", () => onToggleScoreboard());
+  els.scoreboard?.addEventListener("click", () => onToggleScoreboard());
   els.pauseBtn?.addEventListener("click", () => onPauseClick());
   els.endPlayAgain?.addEventListener("click", () => onPlayAgain());
   els.endReturnTitle?.addEventListener("click", () => onReturnTitle());
@@ -219,6 +220,7 @@ export function createHud({
 
   function resetMatch() {
     cache.firstBloodDone = false;
+    cache.lastHud = null;
     cache.lastKillerText = "";
     cache.endShown = false;
     killEntries.length = 0;
@@ -335,6 +337,8 @@ export function createHud({
   function update(hud) {
     if (!hud) return;
     cache.lastHud = hud;
+    // A late join or resync may have missed the first hero death entirely.
+    if (hud.me && !cache.firstBloodDone && hud.heroes?.some(h => h.d > 0)) cache.firstBloodDone = true;
 
     const settings = getSettings();
     const showStats = Boolean(settings.showStats);
@@ -796,8 +800,8 @@ export function createHud({
       }
     } else if (ev.type === EventType.STREAK) {
       const hero = hud?.heroes?.[ev.src];
-      const count = Math.min(STREAK_LABELS.length - 1, Math.max(3, Math.round(ev.value || ev.sub || 3)));
-      const label = STREAK_LABELS[count] || "KILLING SPREE";
+      const count = Math.round(ev.value || ev.sub);
+      const label = STREAK_LABELS[Math.min(STREAK_LABELS.length - 1, count)];
       queueAnnouncer(label, hero ? `${hero.name} (${count} eliminations)` : `${count} streak`, hero?.team === Team.RED ? "red" : "blue");
     } else if (ev.type === EventType.STRUCTURE_DOWN) {
       const sIdx = ev.dst >= 200 ? ev.dst - 200 : ev.dst;
@@ -1073,6 +1077,10 @@ export function createHud({
     isScoreboardOpen: () => cache.scoreboardOpen,
     isOverlayOpen: () => cache.scoreboardOpen || cache.endShown,
     setEndScreenVisible,
+    setWaitingForHost(waiting) {
+      els.endPlayAgain.disabled = waiting;
+      els.endPlayAgain.textContent = waiting ? "WAITING FOR HOST" : "PLAY AGAIN";
+    },
     setPointerLockHint,
     queueAnnouncer,
   };

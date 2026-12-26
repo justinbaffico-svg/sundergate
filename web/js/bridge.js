@@ -122,7 +122,7 @@ export function createBridge({
     }
 
     onProgress(0.58, "Loading arena assets...");
-    // Models are served gzipped (about half the size). Emscripten downloads the raw file itself if this fails.
+    // Models are served gzipped (about half the size). Fall back to the raw file on older browsers.
     let assetPack = null;
     try {
       if (typeof DecompressionStream === "function") {
@@ -135,11 +135,29 @@ export function createBridge({
     } catch {
       assetPack = null;
     }
+    if (!assetPack) {
+      // A rejected Emscripten pre-run fetch leaves its run dependency pending forever.
+      const raw = await fetchWithProgress("./game/sundergate.data", (ratio) => {
+        onProgress(0.58 + ratio * 0.3, `Streaming arena assets (${Math.round(ratio * 100)}%)...`);
+      });
+      assetPack = raw.buffer;
+    }
+    // The generated loader ignores the wasmBinary option and fetches again.
+    const compiled = wasmBinary ? await WebAssembly.compile(wasmBinary) : null;
     let maxDeps = 1;
     mod = await createSundergate({
       canvas,
-      ...(wasmBinary ? { wasmBinary } : {}),
-      getPreloadedPackage: (_name, size) => (assetPack && assetPack.byteLength === size ? assetPack : null),
+      ...(compiled ? {
+        instantiateWasm(imports, ready) {
+          const instance = new WebAssembly.Instance(compiled, imports);
+          ready(instance, compiled);
+          return instance.exports;
+        },
+      } : {}),
+      getPreloadedPackage(_name, size) {
+        if (assetPack.byteLength !== size) throw new Error("Arena download incomplete. Please retry.");
+        return assetPack;
+      },
       locateFile: (file) => "./game/" + file,
       setStatus(text) {
         if (!text) return;
