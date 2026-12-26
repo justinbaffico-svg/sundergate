@@ -96,8 +96,8 @@ void narrate(std::string& t, const MatchState& s, const GameEvent& e) {
 u32 mix(u32 h, float v) { u32 b; std::memcpy(&b, &v, 4); return hash32(h * 31 + b); }
 
 MatchResult play(const Options& o, u32 seed, bool timeline, Probes* probes) {
-  auto sim = std::make_unique<Sim>(); MatchConfig cfg; cfg.seed = seed; cfg.difficulty = u8(o.diff[0]);
-  for (int i = 0; i < MAX_HEROES; i++) { cfg.slots[i].kit = o.kits[size_t(i)]; cfg.slots[i].isBot = o.simBots; }
+  auto sim = std::make_unique<Sim>(); MatchConfig cfg; cfg.seed = seed; cfg.difficulty = o.diff[0] == o.diff[1] ? u8(o.diff[0]) : u8(DF_VETERAN);  // neutral damage for skill A/B
+  for (int i = 0; i < MAX_HEROES; i++) { cfg.slots[i].kit = o.kits[size_t(i)]; cfg.slots[i].isBot = 1; }
   sim->init(cfg);
   std::vector<BotMemory> mem(MAX_HEROES); Rng rng(hash32(seed) | 1); MatchState& s = sim->s; MatchResult r; r.seed = seed;
   StuckSpot edge[MAX_HEROES] = {}; Vec3 mark[MAX_HEROES]; u32 markTick[MAX_HEROES] = {}, want[MAX_HEROES] = {}, count[MAX_HEROES] = {}; bool sawStructs = false; Vec3 last[MAX_HEROES], wish[MAX_HEROES]; u16 prev[MAX_HEROES] = {}; u32 oldReady[MAX_HEROES][SLOT_COUNT] = {}, castAt[MAX_HEROES] = {}, jumpAt[MAX_HEROES] = {}, groundAt[MAX_HEROES] = {}; u8 why[MAX_HEROES] = {}; u8 castSlot[MAX_HEROES] = {};
@@ -108,14 +108,14 @@ MatchResult play(const Options& o, u32 seed, bool timeline, Probes* probes) {
   while (s.phase != PH_ENDED && r.ticks < cap) {
     InputCmd in[MAX_HEROES]; auto t0 = Clock::now();
     if (!o.simBots) {
-      for (int i = 0; i < MAX_HEROES; i++) s.heroes[i].isBot = 1;     // bots treat players differently: look like bots while thinking
       for (int i = 0; i < MAX_HEROES; i++) in[i] = botThink(s, sim->world, i, o.diff[i >= TEAM_SIZE], mem[size_t(i)], rng);
-      for (int i = 0; i < MAX_HEROES; i++) { s.heroes[i].isBot = 0; sim->setInput(i, in[i]); }
+      for (int i = 0; i < MAX_HEROES; i++) sim->setInput(i, in[i]);
     }
     double tb = msSince(t0); auto t1 = Clock::now();
-    sim->step(); sim->world.events().clear(); sim->world.dirtyChunks().clear();
+    sim->step(o.simBots); sim->world.events().clear(); sim->world.dirtyChunks().clear();
     double ts = msSince(t1); r.ticks++;
-    r.botMs += tb; r.simMs += ts; if (r.ticks > 90) { r.botMax = std::max(r.botMax, tb); r.simMax = std::max(r.simMax, ts); }   // ignore warm-up in the worst case r.simHist[size_t(std::min(63, int(ts * 8)))]++;
+    r.botMs += tb; r.simMs += ts; if (r.ticks > 90) { r.botMax = std::max(r.botMax, tb); r.simMax = std::max(r.simMax, ts); }   // ignore warm-up in the worst case
+    r.simHist[size_t(std::min(63, int(ts * 8)))]++;
 
     for (const GameEvent& e : sim->events()) {
       if (e.type == EV_DEATH && isHero(e.dst)) { if (r.firstBlood < 0) r.firstBlood = s.seconds(); if (e.sub == 1) {   // whose fault was it?

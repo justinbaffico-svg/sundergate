@@ -268,7 +268,7 @@ void SimOps::heroStep(EntityId i) {
     }
   }
 }
-void Sim::step() {
+void Sim::step(bool thinkBots) {
   events_.clear();
   ops_.clear();
   if (s.phase != PH_PLAYING) return;
@@ -277,7 +277,7 @@ void Sim::step() {
   op.timeline();
   if (s.phase == PH_PLAYING) {
     for (int i = 0; i < MAX_HEROES; i++)
-      if (s.heroes[i].isBot) setInput(i, botThink(s, world, i, cfg_.difficulty, memory_[i], rng));
+      if (thinkBots && s.heroes[i].isBot) setInput(i, botThink(s, world, i, cfg_.difficulty, memory_[i], rng));
     for (int i = 0; i < MAX_HEROES && s.phase == PH_PLAYING; i++) op.heroStep(i);
     if (s.phase == PH_PLAYING) op.minions();
     if (s.phase == PH_PLAYING) op.towers();
