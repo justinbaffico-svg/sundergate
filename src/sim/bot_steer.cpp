@@ -39,7 +39,7 @@ bool nearestGround(const Ctx& c, Vec3 p, Vec3& dir, float& dist) {
   for (float d = 1.2f; d < 9; d += 1.3f)
     for (int n = 0; n < 12; n++) {
       Vec3 q = dirFromYawPitch(n * TAU / 12, 0); float h = c.w.navHeight(p.x + q.x * d, p.z + q.z * d);
-      if (h > NO_FLOOR && h < p.y + 4) { dir = q; dist = d; return true; }
+      if (h > std::max(-2.5f, std::min(p.y - 3, -1.f)) && h < p.y + 3.2f && c.w.groundY(p.x + q.x * d, p.z + q.z * d, h + .4f) > h - .7f) { dir = q; dist = d; return true; }
     }
   return false;
 }
@@ -89,7 +89,7 @@ Vec3 safeDir(Ctx& c, Vec3 want, bool urgent, bool& jump, bool& run) {
   return best * (found ? l : .4f);
 }
 
-struct Goal { Vec3 at; float keep = 0; bool combat = false; };
+struct Goal { Vec3 at; float keep = 0; bool combat = false, regroup = false; };
 
 Vec3 onFloor(const Ctx& c, Vec3 p) {
   static const float zs[] = {1, .5f, 0}, xs[] = {0, -3, -6};
@@ -110,6 +110,17 @@ Goal formation(const Ctx& c) {
 
 Goal goalFor(const Ctx& c) {
   const Mem& m = c.m; const MatchState& s = c.s; Goal g;
+  // A marker on a foe calls focus. Open ground calls a regroup, including
+  // falling back toward our Gate. Never abandon a needed heal to follow.
+  if (auto ping = rally(c); ping && m.mode != MODE_HOME && m.mode != MODE_RELIC &&
+      !foesNear(c, ping->pos, 4) && !isVoid(c.w, ping->pos)) {
+    bool back = c.lane(ping->pos) < c.lane(c.pos) - 3;
+    if (back || (c.hpF > .35f && m.mode != MODE_RETREAT && m.mode != MODE_SIEGE)) {
+      g.at = ping->pos;
+      g.keep = 2; g.regroup = true;
+      return g;
+    }
+  }
   switch (m.mode) {
     case MODE_FIGHT: {
       if (!isHero(m.target)) return formation(c);
@@ -222,7 +233,7 @@ bool nearestVoid(const World& w, Vec3 p, float maxD, Vec3& dir, float& dist) {
   return false;
 }
 bool landingSafe(const World& w, Vec3 p, Vec3 dir, float dist) {
-  for (float o : {-1.4f, 0.f, 1.2f}) { float h = w.navHeight(p.x + dir.x * (dist + o), p.z + dir.z * (dist + o)); if (h < NO_FLOOR || h > p.y + 5) return false; }
+  for (float o : {-1.4f, 0.f, 1.2f}) { float h = w.navHeight(p.x + dir.x * (dist + o), p.z + dir.z * (dist + o)); if (h < -2.2f || h > p.y + 3 || w.groundY(p.x + dir.x * (dist + o), p.z + dir.z * (dist + o), h + .4f) < h - .8f) return false; }
   return true;
 }
 bool safeEscape(const Ctx& c, Vec3 want, float dist, Vec3& out) {
@@ -295,6 +306,11 @@ void steer(Ctx& c, InputCmd& cmd) {
       if (nearestGround(c, c.pos, d, dist)) {
         cmd.moveX = d.x; cmd.moveZ = d.z;
         if (!under && mv.vel.y < 1) {
+          if (!mv.jumps && mv.coyoteTick && t <= mv.coyoteTick + secs(.3f)) {
+            cmd.buttons |= BTN_JUMP;
+            m.hopX = d.x; m.hopZ = d.z; m.hopUntil = t + secs(.45f);
+            return;
+          }
           cmd.buttons |= BTN_JUMP;
           if (mv.vel.y < -2.5f && dashReady(c)) cmd.buttons |= BTN_DASH;
           else if (m.pendSlot == NONE8 && mv.vel.y < -2) mobility(c, d);
@@ -320,7 +336,7 @@ void steer(Ctx& c, InputCmd& cmd) {
   }
 
   float nearest = 99; int near = -1; for (int e = 0; e < TEAM_SIZE; e++) if (c.vis[e] && c.ed[e] < nearest) { nearest = c.ed[e]; near = e; }
-  if (m.mode == MODE_RETREAT) {
+  if (m.mode == MODE_RETREAT && !g.regroup) {
     want = retreatDir(c); urgent = true; travel = true;
     if (nearest < 20) want = want + Vec3{-want.z, 0, want.x} * (m.strafe * .35f * c.sk.strafe);   // weave
     if (nearest < 9 && dashReady(c) && c.me.lastHitTick && t - c.me.lastHitTick < secs(1)) dash = want;
@@ -362,6 +378,25 @@ void steer(Ctx& c, InputCmd& cmd) {
     if ((c.threat.big || c.threat.eta < .4f) && dashReady(c) && (c.threat.big || c.hpF < .7f)) dash = c.threat.away;
   }
 
+  // Cover and the underside of a bridge can share an XZ column. Commit
+  // to an actual landing on the lane instead of steering back onto the
+  // same block when the coarse flow field becomes valid for one tick.
+  if (mv.grounded && (c.pos.y > 1 || m.stuck >= 2) && c.w.navHeight(c.pos.x, c.pos.z) < NO_FLOOR) {
+    Vec3 inward{0, 0, c.pos.z > 0 ? -1.f : 1.f};
+    for (float angle : {0.f, .6f, -.6f, 1.2f, -1.2f, 2.f, -2.f, PI}) {
+      auto toward = turn(inward, angle);
+      for (float distance : {4.f, 6.f, 8.f}) {
+        auto q = c.pos + toward * distance;
+        float y = c.w.groundY(q.x, q.z, 4);
+        if (y < -1.5f || y > 1 || c.w.navHeight(q.x, q.z) < -1.5f) continue;
+        cmd.moveX = m.hopX = toward.x;
+        cmd.moveZ = m.hopZ = toward.z;
+        cmd.buttons |= BTN_JUMP;
+        m.hopUntil = t + secs(.85f);
+        return;
+      }
+    }
+  }
   if (m.trapped) { want = path; jump = t % 10 == 0; urgent = travel = true; dash = {}; if (nearest > 9 || t % 90 < 45) climbOut(c, path); }
 
   // Unstick: hop, then sidestep and shoot, then burn a movement skill.

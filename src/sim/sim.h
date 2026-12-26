@@ -38,7 +38,7 @@ public:
   void init(const MatchConfig& cfg);
   void setInput(int hero, const InputCmd& in);
   void setBot(int hero, bool isBot);            ///< human left / joined mid-match
-  void step();                                  ///< one tick, bots included. Budget: < 2 ms average in WASM, < 5 ms worst
+  void step(bool thinkBots = true);                                  ///< one tick, bots included. Budget: < 2 ms average in WASM, < 5 ms worst
   const std::vector<GameEvent>& events() const { return events_; }     ///< from the last step
   const std::vector<TerrainOp>& ops() const { return ops_; }           ///< from the last step, already applied, in order
   const MatchConfig& config() const { return cfg_; }

@@ -74,6 +74,7 @@ void SimOps::cast(EntityId i, u8 slot) {
     m.dashVel = delta / duration;
     if (jump) m.dashVel.y += 12 * (duration - DT);
     m.dashUntil = h.castUntil = now + ticks;
+    if (!def.ranged) status(a, i, ST_ARMOR, 2, 55);
     hist.struck = {};
     hist.dragged = ID_NONE;
     event(EV_DASH, a, p, length(delta), ID_NONE, normalize(m.dashVel));
@@ -278,6 +279,10 @@ void SimOps::dashHit(EntityId i, Vec3 start) {
   if (hist.dragged != ID_NONE && alive(hist.dragged)) {
     auto j = hist.dragged;
     Vec3 dir = heading(h.mv.dashVel);
+    if (!s.heroes[j].isBot && now < rt.heroes[j].controlReady && !active(s.heroes[j], ST_STUN, now)) {
+      hist.dragged = ID_NONE;
+      return;
+    }
     status(from(i, 3, 1), j, ST_STUN, .16f);
     auto& victim = s.heroes[j].mv;
     victim.pos = p + dir * 1.2f;

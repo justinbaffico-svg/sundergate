@@ -1,6 +1,6 @@
 // Balancing tool: plays whole matches without graphics, many at once, and says what happened.
 //   sg_headless [--matches 20] [--seed 1] [--threads auto] [--diff 1 | --blue 3 --red 0] [--kits 0,-,2,-,-,5,-,-,-,-]
-//               [--minutes 21] [--set D.knob=value ...] [--timeline [index]] [--watch hero] [--probe] [--verify] [--sim-bots] [--json [file]] [--quiet] [--strict]
+//               [--minutes 21] [--set D.knob=value ...] [--timeline [index]] [--watch hero] [--probe] [--human] [--verify] [--sim-bots] [--json [file]] [--quiet] [--strict]
 // Bots are driven from here through Sim::setInput, exactly like players. That gives each team its own difficulty, keeps
 // bot memory per match (safe across threads) and lets us time thinking apart from simulation. --sim-bots uses the path
 // inside Sim::step instead (one difficulty; one thread unless --threads says otherwise, in case the sim keeps bot memory in a global).
@@ -19,7 +19,7 @@
 #include <thread>
 #endif
 #include "sim/bot_internal.h"
-#include "sim/sim.h"
+#include "sim/combat.h"
 using namespace sg;
 
 namespace {
@@ -29,9 +29,81 @@ const char* kDiff[4] = {"recruit", "veteran", "warlord", "nightmare"};
 const char* kSlot[SLOT_COUNT] = {"B", "1", "2", "3", "U", "dash"};
 const char* kEpoch[4] = {"GENESIS", "FRACTURE", "INFERNO", "ASCENSION"};
 
+// A controlled pressure test, separate from bot win rates. Every ordered
+// matchup starts 6 m apart at level eight, with basics held, no ultimates,
+// and aimed non-disengage skills every half-second when ready.
+float skirmish(int first, int victim, int count) {
+  MatchConfig cfg;
+  cfg.slots[0].kit = u8(first);
+  cfg.slots[5].kit = u8(victim);
+  cfg.seed = 1 + first * NUM_HERO_KITS + victim;
+  Sim sim;
+  sim.init(cfg);
+  auto& s = sim.s;
+  s.tick = secs(45); // past opening armour, before the first Sundering
+  for (int i = 0; i < MAX_HEROES; ++i) {
+    auto& h = s.heroes[i];
+    h.alive = i < count || i == 5;
+    h.mv.pos = {i == 5 ? 3.f : -3.f, 0, i == 1 ? -2.f : i == 2 ? 2.f : 0};
+    h.mv.grounded = 1;
+    SimOps(sim).xp(i, 700);
+    h.offersQueued = 0;
+  }
+  for (u32 t = 0; t < secs(20); ++t) {
+    int lead = 0;
+    while (lead < count && !s.heroes[lead].alive) ++lead;
+    if (!s.heroes[5].alive || lead == count) break;
+    for (int i : {0, 1, 2, 5}) {
+      auto& h = s.heroes[i];
+      if (!h.alive) continue;
+      auto& enemy = s.heroes[i == 5 ? lead : 5];
+      Vec3 delta = enemy.mv.pos - h.mv.pos;
+      float range = length(flat(delta));
+      InputCmd c;
+      c.buttons = BTN_BASIC;
+      c.aim = enemy.mv.pos + up(heroDef(enemy.kit).height * .55f);
+      c.yaw = yawOf(delta);
+      if (range > std::min(9.f, heroDef(h.kit).ability[0].range - .8f)) {
+        Vec3 dir = heading(delta);
+        c.moveX = dir.x;
+        c.moveZ = dir.z;
+      }
+      if (t % secs(.5f) == 1) {
+        constexpr u16 rotation[] = {BTN_1, BTN_1 | BTN_2, BTN_1 | BTN_2, BTN_1 | BTN_2, BTN_1 | BTN_2,
+                                    BTN_1 | BTN_3, BTN_1 | BTN_2 | BTN_3, BTN_1 | BTN_2 | BTN_3,
+                                    BTN_1 | BTN_3, BTN_1 | BTN_3};
+        for (int k = 1; k <= 3; ++k) {
+          if (!(rotation[h.kit] & (1 << k)) || h.readyAt[k] > s.tick) continue;
+          if (k == 1 && ((h.kit == KITSURA && range < 4) || (h.kit == NYX && range < 5))) continue;
+          c.buttons |= u16(1 << k);
+          break;
+        }
+      }
+      sim.setInput(i, c);
+    }
+    sim.step(false);
+    for (auto& m : s.minions) m.alive = 0;
+    sim.world.events().clear();
+    sim.world.dirtyChunks().clear();
+  }
+  return s.seconds() - 45;
+}
+
+void duels() {
+  for (int n : {1, 3}) {
+    std::vector<float> times;
+    for (int a = 0; a < NUM_HERO_KITS; ++a)
+      for (int b = 0; b < NUM_HERO_KITS; ++b)
+        if (a != b) times.push_back(skirmish(a, b, n));
+    std::sort(times.begin(), times.end());
+    printf("%dv1, %zu matchups, 20s cap: p25 %.2fs, median %.2fs, p75 %.2fs\n", n, times.size(),
+           times[times.size() / 4], times[times.size() / 2], times[3 * times.size() / 4]);
+  }
+}
+
 struct Options {
   int matches = 20, threads = 0, diff[2] = {DF_VETERAN, DF_VETERAN}, timeline = -1, watch = -1; u32 seed = 1; float minutes = 21;
-  std::array<u8, MAX_HEROES> kits; bool probe = false, verify = false, simBots = false, json = false, quiet = false, strict = false; std::string jsonFile;
+  std::array<u8, MAX_HEROES> kits; bool duels = false, human = false, probe = false, verify = false, simBots = false, json = false, quiet = false, strict = false; std::string jsonFile;
   Options() { kits.fill(KIT_NONE); }
 };
 
@@ -43,6 +115,10 @@ struct HeroResult {
 struct StuckSpot { u32 seed, tick; u8 hero, kit, mode, why; Vec3 pos; float vx, vz; float ring[8]; };
 struct MatchResult {
   u32 seed = 0, ticks = 0, hash = 0; u8 winner = NEUTRAL, epoch = 0; bool finished = false; float seconds = 0, firstBlood = -1; u32 stance[6] = {}, twitch = 0, together[2] = {}, fighting[2] = {}, towers[2] = {}, titanSpawns = 0, titanCaptures[2] = {}, fights = 0;
+  bool burned = false;
+  float epochAt[4] = {};
+  u8 firstTowerLostBy = NEUTRAL;
+  u32 siegeHits = 0;
   HeroResult h[MAX_HEROES]; std::vector<StuckSpot> stuck, slips; std::string timeline;
   double botMs = 0, botMax = 0, simMs = 0, simMax = 0; std::array<u32, 64> simHist{};   // 0.125 ms buckets
 };
@@ -95,9 +171,56 @@ void narrate(std::string& t, const MatchState& s, const GameEvent& e) {
 
 u32 mix(u32 h, float v) { u32 b; std::memcpy(&b, &v, 4); return hash32(h * 31 + b); }
 
+// Use the same movement, terrain avoidance and card choices on every difficulty.
+// Roll aim independently of both teams. One quarter of aim samples are on
+// target. Spread, travel time, melee arcs and splash still affect actual hits.
+struct ScriptedPlayer {
+  Rng rng;
+  u32 abilityAt = 0, sampleAt = 0;
+  float error = 0;
+  InputCmd play(const MatchState& s, const World& w, BotMemory& memory) {
+    auto cmd = botThink(s, w, 0, DF_VETERAN, memory, rng);
+    cmd.buttons &= BTN_DASH | BTN_JUMP | BTN_AUG1 | BTN_AUG2 | BTN_AUG3;
+    const auto& h = s.heroes[0];
+    if (!h.alive) return cmd;
+    bot::Mem m;
+    std::memcpy(static_cast<void*>(&m), memory.data, sizeof m);
+    EntityId target = m.shoot != ID_NONE ? m.shoot : m.target;
+    if (target == ID_NONE) return cmd;
+    Vec3 eye = h.mv.pos + Vec3{0, heroDef(h.kit).height * .62f, 0};
+    Vec3 aim = bot::entityPos(s, target) + Vec3{0, bot::entityHeight(s, target) * .55f, 0};
+    float range = distance(aim, eye);
+    if (range > 30) return cmd;
+    if (s.tick >= sampleAt) {
+      sampleAt = s.tick + secs(.25f);
+      error = rng.below(4) == 0 ? 0 : (rng.below(2) ? 1 : -1) * rng.range(1.1f, 3.5f);
+    }
+    Vec3 delta = aim - eye;
+    cmd.aim = aim + normalize(Vec3{-delta.z, 0, delta.x}, {0, 0, 1}) * error;
+    cmd.yaw = yawOf(cmd.aim - eye);
+    cmd.pitch = std::atan2(cmd.aim.y - eye.y, distXZ(cmd.aim, eye));
+    if (m.shoot != ID_NONE) cmd.buttons |= BTN_BASIC;
+    if (s.tick >= abilityAt && h.castUntil <= s.tick && h.mv.dashUntil <= s.tick) {
+      for (int k : {4, 1, 2, 3}) {
+        if ((k == 4 && h.level < 5) || h.readyAt[k] > s.tick || !h.charges[k]) continue;
+        auto& a = heroDef(h.kit).ability[k];
+        if (range > std::max(a.range + a.radius, 9.f)) continue;
+        float travel = bot::travelOf(h.kit, k);
+        if (travel && !bot::landingSafe(w, h.mv.pos, dirFromYawPitch(cmd.yaw + (travel < 0 ? PI : 0), 0), std::abs(travel))) continue;
+        cmd.buttons |= u16(1 << k);
+        abilityAt = s.tick + secs(4);
+        break;
+      }
+    }
+    return cmd;
+  }
+};
+
 MatchResult play(const Options& o, u32 seed, bool timeline, Probes* probes) {
-  auto sim = std::make_unique<Sim>(); MatchConfig cfg; cfg.seed = seed; cfg.difficulty = u8(o.diff[0]);
-  for (int i = 0; i < MAX_HEROES; i++) { cfg.slots[i].kit = o.kits[size_t(i)]; cfg.slots[i].isBot = o.simBots; }
+  auto sim = std::make_unique<Sim>(); MatchConfig cfg; cfg.seed = seed; cfg.difficulty = o.diff[0] == o.diff[1] ? u8(o.diff[0]) : u8(DF_VETERAN);  // neutral damage for skill A/B
+  for (int i = 0; i < MAX_HEROES; i++) { cfg.slots[i].kit = o.kits[size_t(i)]; cfg.slots[i].isBot = 1; }
+  if (o.human) cfg.slots[0].isBot = 0;
+  ScriptedPlayer player{Rng(hash32(seed + 81) | 1)};
   sim->init(cfg);
   std::vector<BotMemory> mem(MAX_HEROES); Rng rng(hash32(seed) | 1); MatchState& s = sim->s; MatchResult r; r.seed = seed;
   StuckSpot edge[MAX_HEROES] = {}; Vec3 mark[MAX_HEROES]; u32 markTick[MAX_HEROES] = {}, want[MAX_HEROES] = {}, count[MAX_HEROES] = {}; bool sawStructs = false; Vec3 last[MAX_HEROES], wish[MAX_HEROES]; u16 prev[MAX_HEROES] = {}; u32 oldReady[MAX_HEROES][SLOT_COUNT] = {}, castAt[MAX_HEROES] = {}, jumpAt[MAX_HEROES] = {}, groundAt[MAX_HEROES] = {}; u8 why[MAX_HEROES] = {}; u8 castSlot[MAX_HEROES] = {};
@@ -107,15 +230,19 @@ MatchResult play(const Options& o, u32 seed, bool timeline, Probes* probes) {
   const u32 cap = secs(o.minutes * 60);
   while (s.phase != PH_ENDED && r.ticks < cap) {
     InputCmd in[MAX_HEROES]; auto t0 = Clock::now();
+    if (o.human) {
+      in[0] = player.play(s, sim->world, mem[0]);
+      sim->setInput(0, in[0]);
+    }
     if (!o.simBots) {
-      for (int i = 0; i < MAX_HEROES; i++) s.heroes[i].isBot = 1;     // bots treat players differently: look like bots while thinking
-      for (int i = 0; i < MAX_HEROES; i++) in[i] = botThink(s, sim->world, i, o.diff[i >= TEAM_SIZE], mem[size_t(i)], rng);
-      for (int i = 0; i < MAX_HEROES; i++) { s.heroes[i].isBot = 0; sim->setInput(i, in[i]); }
+      for (int i = o.human; i < MAX_HEROES; i++) in[i] = botThink(s, sim->world, i, o.diff[i >= TEAM_SIZE], mem[size_t(i)], rng);
+      for (int i = 0; i < MAX_HEROES; i++) sim->setInput(i, in[i]);
     }
     double tb = msSince(t0); auto t1 = Clock::now();
-    sim->step(); sim->world.events().clear(); sim->world.dirtyChunks().clear();
+    sim->step(o.simBots); sim->world.events().clear(); sim->world.dirtyChunks().clear();
     double ts = msSince(t1); r.ticks++;
-    r.botMs += tb; r.simMs += ts; if (r.ticks > 90) { r.botMax = std::max(r.botMax, tb); r.simMax = std::max(r.simMax, ts); }   // ignore warm-up in the worst case r.simHist[size_t(std::min(63, int(ts * 8)))]++;
+    r.botMs += tb; r.simMs += ts; if (r.ticks > 90) { r.botMax = std::max(r.botMax, tb); r.simMax = std::max(r.simMax, ts); }   // ignore warm-up in the worst case
+    r.simHist[size_t(std::min(63, int(ts * 8)))]++;
 
     for (const GameEvent& e : sim->events()) {
       if (e.type == EV_DEATH && isHero(e.dst)) { if (r.firstBlood < 0) r.firstBlood = s.seconds(); if (e.sub == 1) {   // whose fault was it?
@@ -126,6 +253,13 @@ MatchResult play(const Options& o, u32 seed, bool timeline, Probes* probes) {
       if (e.type == EV_DAMAGE && isHero(e.src) && isHero(e.dst)) { if (s.tick - lastFight > secs(6)) r.fights++; lastFight = s.tick; }
       if (e.type == EV_TITAN_SPAWN) r.titanSpawns++;
       if (e.type == EV_TITAN_CAPTURED && e.team < 2) r.titanCaptures[e.team]++;
+      if (e.type == EV_EPOCH && e.sub < 4) r.epochAt[e.sub] = s.seconds();
+      if (e.type == EV_DAMAGE && isStructure(e.dst) && isMinion(e.src) && e.slot == MP_SIEGE_SHELL)
+        ++r.siegeHits;
+      if (e.type == EV_STRUCTURE_DOWN && isStructure(e.dst)) {
+        if (r.firstTowerLostBy == NEUTRAL) r.firstTowerLostBy = s.structures[e.dst - ID_STRUCTURE].team;
+        if (e.src == ID_NONE && s.structures[e.dst - ID_STRUCTURE].type == SX_GATE) r.burned = true;
+      }
       sawStructs |= e.type == EV_STRUCTURE_DOWN;
       if (timeline) narrate(r.timeline, s, e);
     }
@@ -222,6 +356,8 @@ int usage(const char* bad) {
           "                   --blue 3 --red 2 --set 2=3 --set 2.dodge=0   asks what dodging is worth at nightmare\n"
           "  --timeline [I]   print a text timeline of match I (0)\n"
           "  --watch H        add hero H's decisions (0-9) to the timeline, twice a second\n"
+          "  --duels         run isolated 1v1 and 3v1 pressure tests instead of matches\n"
+          "  --human         scripted slot 0, veteran footwork, 25%% on-target aim, one ability every 4s\n"
           "  --probe          print real projectile speeds and ability ranges against the bots' hint table\n"
           "  --verify         replay the first match and check it is identical\n"
           "  --sim-bots       use the sim's own bot loop (one difficulty, one thread)\n"
@@ -245,6 +381,8 @@ bool parse(int argc, char** argv, Options& o, int& code) {
     else if (a == "--minutes") { if (!need(.05, 60)) return false; o.minutes = float(v); }
     else if (a == "--timeline") { o.timeline = 0; if (num) { o.timeline = int(v); i++; } }
     else if (a == "--watch") { if (!need(0, 9)) return false; o.watch = int(v); if (o.timeline < 0) o.timeline = 0; }
+    else if (a == "--duels") o.duels = true;
+    else if (a == "--human") o.human = true;
     else if (a == "--probe") o.probe = true;
     else if (a == "--verify") o.verify = true;
     else if (a == "--sim-bots") o.simBots = true;
@@ -275,6 +413,7 @@ bool parse(int argc, char** argv, Options& o, int& code) {
 
 int main(int argc, char** argv) {
   Options o; int code = 0; if (!parse(argc, argv, o, code)) return code;
+  if (o.duels) { duels(); return 0; }
   if (o.simBots) { if (!o.threads) o.threads = 1; if (o.diff[0] != o.diff[1]) { fprintf(stderr, "--sim-bots plays both teams at the blue difficulty\n"); o.diff[1] = o.diff[0]; } }
 #ifdef __EMSCRIPTEN__
   o.threads = 1;
@@ -302,7 +441,18 @@ int main(int argc, char** argv) {
   // ---------- Totals ----------
   KitTotal kit[NUM_HERO_KITS], all; double wins[2] = {}, undecided = 0, len = 0, lenMin = 1e9, lenMax = 0, bot = 0, sim = 0, botMax = 0, simMax = 0, ticks = 0, kills = 0, ring = 0, fights = 0, blood = 0, bloodN = 0, towers[2] = {}, titans = 0, titanCap[2] = {};
   double teamK[2] = {}, teamDmg[2] = {}, epochs[4] = {}, modes[bot::MODE_COUNT] = {}, modeSum = 0, stances[6] = {}, twitch = 0, together[2] = {}, fighting[2] = {}; std::array<u32, 64> hist{}; std::vector<StuckSpot> stuck, slips; std::vector<double> lens;
+  double inRange = 0, burned = 0, late = 0, comeback = 0, siegeHits = 0;
+  double epochAt[4] = {}, reached[4] = {};
   for (const MatchResult& r : res) {
+    inRange += r.finished && r.seconds >= 600 && r.seconds < 1080;
+    burned += r.burned;
+    late += r.seconds >= 1080;
+    comeback += r.finished && r.winner < NEUTRAL && r.winner == r.firstTowerLostBy;
+    siegeHits += r.siegeHits;
+    for (int e = 1; e < 4; ++e) {
+      epochAt[e] += r.epochAt[e];
+      reached[e] += r.epochAt[e] > 0;
+    }
     bool dec = r.finished && r.winner < 2; if (dec) wins[r.winner]++; else undecided++;
     len += r.seconds; lenMin = std::min(lenMin, double(r.seconds)); lenMax = std::max(lenMax, double(r.seconds)); lens.push_back(r.seconds); epochs[r.epoch & 3]++;
     bot += r.botMs; sim += r.simMs; botMax = std::max(botMax, r.botMax); simMax = std::max(simMax, r.simMax); ticks += r.ticks; fights += r.fights; titans += r.titanSpawns;
@@ -326,9 +476,15 @@ int main(int argc, char** argv) {
   std::sort(lens.begin(), lens.end()); double N = o.matches, p99 = 0; { u64 tot = 0, run = 0; for (u32 b : hist) tot += b; for (size_t b = 0; b < 64; b++) { run += hist[b]; if (double(run) >= double(tot) * .99) { p99 = double(b + 1) / 8; break; } } }
   double decided = wins[0] + wins[1], lo, hi; wilson(wins[0], decided, lo, hi); ticks = std::max(1., ticks);
 
+  for (int e = 1; e < 4; ++e) epochAt[e] /= std::max(1., reached[e]);
+  double playerK = 0, playerD = 0;
+  for (auto& game : res) { playerK += game.h[0].kills; playerD += game.h[0].deaths; }
   // ---------- JSON ----------
   if (o.json) {
     std::string j; addf(j, "{\"matches\":%d,\"seed\":%u,\"difficulty\":[%d,%d],\"wallSeconds\":%.2f,\"deterministic\":%s,\n", o.matches, o.seed, o.diff[0], o.diff[1], wall, !o.verify ? "null" : same ? "true" : "false");
+    if (o.human) addf(j, "\"human\":{\"kills\":%.2f,\"deaths\":%.2f,\"kd\":%.3f,\"teamWinRate\":%.4f},\n", playerK / N, playerD / N, playerK / std::max(1., playerD), wins[0] / N);
+    addf(j, "\"objectives\":{\"inRange\":%.0f,\"at18\":%.0f,\"burnDecisions\":%.0f,\"comebacks\":%.0f,\"siegeHitsPerMatch\":%.2f,\"meanEpochSeconds\":[0,%.1f,%.1f,%.1f]},\n",
+         inRange, late, burned, comeback, siegeHits / N, epochAt[1], epochAt[2], epochAt[3]);
     addf(j, "\"length\":{\"mean\":%.1f,\"min\":%.1f,\"median\":%.1f,\"max\":%.1f},\"wins\":{\"blue\":%.0f,\"red\":%.0f,\"undecided\":%.0f,\"blueCI\":[%.3f,%.3f]},\n", len / N, lenMin, lens[lens.size() / 2], lenMax, wins[0], wins[1], undecided, lo, hi);
     addf(j, "\"perMatch\":{\"kills\":%.2f,\"ringOuts\":%.2f,\"fights\":%.2f,\"firstBlood\":%.1f,\"unforcedFalls\":%.2f,\"teamKills\":[%.2f,%.2f],\"teamDamage\":[%.0f,%.0f],\"towers\":[%.2f,%.2f],\"titans\":%.2f,\"titanCaptures\":[%.2f,%.2f]},\"endEpoch\":[%.0f,%.0f,%.0f,%.0f],\n", kills / N, ring / N, fights / N, bloodN ? blood / bloodN : -1, (all.ringD - all.falls[0]) / N, teamK[0] / N, teamK[1] / N, teamDmg[0] / N, teamDmg[1] / N, towers[0] / N, towers[1] / N, titans / N, titanCap[0] / N, titanCap[1] / N, epochs[0], epochs[1], epochs[2], epochs[3]);
     addf(j, "\"timing\":{\"botMsPerTick\":%.4f,\"botMaxMs\":%.3f,\"simMsPerTick\":%.4f,\"simP99Ms\":%.3f,\"simMaxMs\":%.3f},\n\"heroes\":[", bot / ticks, botMax, sim / ticks, p99, simMax);
@@ -355,7 +511,10 @@ int main(int argc, char** argv) {
     if (o.timeline >= 0 && o.timeline < o.matches) printf("TIMELINE seed %u   (UPPER = blue, lower = red, > < minions, I tower, # gate, @ titan)\n%s\n", o.seed + u32(o.timeline), res[size_t(o.timeline)].timeline.c_str());
     printf("%d matches, seeds %u..%u, %s (blue) v %s (red), %.1f s on %d threads (%.0fx real time)\n", o.matches, o.seed, o.seed + u32(o.matches) - 1, kDiff[o.diff[0]], kDiff[o.diff[1]], wall, o.threads, len / std::max(.001, wall));
     printf("length   mean %.1f min  median %.1f  range %.1f-%.1f   ended in %s %.0f / %s %.0f / %s %.0f / %s %.0f\n", len / N / 60, lens[lens.size() / 2] / 60, lenMin / 60, lenMax / 60, kEpoch[0], epochs[0], kEpoch[1], epochs[1], kEpoch[2], epochs[2], kEpoch[3], epochs[3]);
-    printf("winner   blue %.0f  red %.0f  undecided %.0f   blue share %.0f%% (95%% %.0f-%.0f%%)%s\n", wins[0], wins[1], undecided, decided ? 100 * wins[0] / decided : 50., lo * 100, hi * 100, o.diff[0] == o.diff[1] && decided > 0 && (lo > .5 || hi < .5) ? "  <-- side bias" : "");
+    if (o.human) printf("human    %.2f kills, %.2f deaths, K/D %.2f, team win %.1f%%\n", playerK / N, playerD / N, playerK / std::max(1., playerD), 100 * wins[0] / N);
+    printf("goals    %.1f%% in [10,18) min, %.0f reached 18, %.0f burn decisions, %.0f wins after losing first tower, %.1f siege hits/game, epoch starts %.0f/%.0f/%.0fs\n",
+           100 * inRange / N, late, burned, comeback, siegeHits / N, epochAt[1], epochAt[2], epochAt[3]);
+    printf("winner   blue %.0f  red %.0f  undecided %.0f   blue share %.0f%% (95%% %.0f-%.0f%%)%s\n", wins[0], wins[1], undecided, decided ? 100 * wins[0] / decided : 50., lo * 100, hi * 100, !o.human && o.diff[0] == o.diff[1] && decided > 0 && (lo > .5 || hi < .5) ? "  <-- side bias" : "");
     printf("a match  %.1f kills  %.1f ring-outs  %.1f fights  first blood %.0f s  structures lost: blue %.1f red %.1f  titans %.1f (blue %.1f, red %.1f)\n", kills / N, ring / N, fights / N, bloodN ? blood / bloodN : -1., towers[1] / N, towers[0] / N, titans / N, titanCap[0] / N, titanCap[1] / N);
     printf("team     blue %.1f kills, %.0f damage   red %.1f kills, %.0f damage   blue share of kills %.1f%%, damage %.1f%%\n", teamK[0] / N, teamDmg[0] / N, teamK[1] / N, teamDmg[1] / N, 100 * teamK[0] / std::max(1., teamK[0] + teamK[1]), 100 * teamDmg[0] / std::max(1., teamDmg[0] + teamDmg[1]));
     static const char* mn[] = {"hold", "fight", "retreat", "siege", "farm", "relic", "titan", "home"};

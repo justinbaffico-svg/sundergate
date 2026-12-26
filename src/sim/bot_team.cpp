@@ -67,7 +67,7 @@ void teamPlan(Ctx& c) {
   // May we walk under their tower?
   float towerHp = theirs ? theirs->hp / std::max(1.f, theirs->maxHp) : 0;
   bool dive = !theirs || atTower >= 2 || (aliveT <= 1 && aliveO >= 3) || (aliveO - aliveT >= 3) || (towerHp < .12f && adv > .45f) || (contact && adv > .70f && aliveO >= 3);
-  if (theirs && theirs->vulnerable) dive = dive || (atTower >= 1 && adv > .48f) || (s.suddenDeath && aliveO >= aliveT) || aliveO - aliveT >= 2;
+  if (theirs && theirs->vulnerable) dive = dive || (atTower >= 1 && adv > .48f) || (s.suddenDeath && aliveO >= aliveT) || aliveO - aliveT >= 2 || (s.epoch == 3 && aliveO >= aliveT && adv >= .48f);
   m.dive = dive;
 
   // Focus: who can we all reach, who dies fastest, who is hurting our friends.
@@ -102,7 +102,7 @@ void teamPlan(Ctx& c) {
   bool titan = s.titan.alive && s.titan.team != c.team;
   u8 was = m.stance, want;
   // Kills are only worth what they knock down: with the numbers and a structure in reach, stop chasing.
-  bool cash = theirs && theirs->vulnerable && dive && aliveO - aliveT >= 2 && mostForward > theirsX - 30 && !lastStand;
+  bool cash = theirs && theirs->vulnerable && dive && (aliveO - aliveT >= 2 || (s.epoch == 3 && atTower)) && mostForward > theirsX - 30 && !lastStand;
   if (cash) want = STANCE_PUSH;
   else if (contact) {
     if (adv > (was == STANCE_ENGAGE ? at - c.r.engageDrop : at)) want = STANCE_ENGAGE;
@@ -124,7 +124,7 @@ void teamPlan(Ctx& c) {
     case STANCE_RETREAT: a = std::max(oursX + 2, std::min(foeFront - 26, mostForward - 6)); break;
     case STANCE_DEFEND: a = std::max(oursX + 3, contact ? foeFront - 8 : oursX + 3); break;
     case STANCE_TITAN: a = c.lane(s.titan.pos) - 6; break;
-    case STANCE_PUSH: a = dive && (atTower >= 1 || cash) ? theirsX - 5 : nO ? waveO + 1 : dive ? theirsX - 5 : meet; break;
+    case STANCE_PUSH: a = dive && (atTower >= 1 || cash || aliveO - aliveT >= 2) ? theirsX - 5 : nO ? waveO + 1 : dive ? theirsX - 5 : meet; break;
     default: a = contact ? std::min(meet - 2, foeFront - 11) : meet - 3; break;
   }
   if (!dive) a = std::min(a, limit);
@@ -148,6 +148,7 @@ void chooseTarget(Ctx& c) {
     if (d < 5) v += .3f;                                                // cannot ignore the one in my face
     if (tower && !m.dive && c.lane(c.epos[e]) > c.lane(tower->pos) - 9) v -= .7f * c.sk.judgement;
     if (m.target == heroId(c.foe0 + e)) v += .25f;
+    if (auto ping = rally(c); ping && distXZ(ping->pos, c.epos[e]) < 4) v += 2;
     if (d > reach + 16) v -= .5f;
     if (v > best) { best = v; pick = heroId(c.foe0 + e); }
   }
@@ -157,6 +158,7 @@ void chooseTarget(Ctx& c) {
   float range = c.k.ab[SLOT_BASIC].range + (c.k.melee ? 1.f : 0.f); float sb = 0; EntityId shoot = ID_NONE;
   auto offer = [&](EntityId e, Vec3 p, float v) {
     float d = distXZ(p, c.pos) - entityRadius(s, e); if (d > range) return;
+    if (auto ping = rally(c); ping && distXZ(ping->pos, p) < 3) v += 3;
     v += .3f * (1 - d / range) + (m.shoot == e ? .2f : 0.f); if (v > sb) { sb = v; shoot = e; }
   };
   for (int e = 0; e < TEAM_SIZE; e++) {
@@ -172,7 +174,7 @@ void chooseTarget(Ctx& c) {
     const Zone& z = s.zones[n]; if (z.alive && z.team != c.team && z.kit == PIP && z.slot == SLOT_3) offer(EntityId(ID_TURRET + n), z.pos, 1.2f);
   }
   for (int n = 0; n < MAX_STRUCTURES; n++) {
-    const Structure& x = s.structures[n]; if (x.alive && x.vulnerable && x.team != c.team) offer(structureId(n), x.pos, m.mode == MODE_SIEGE ? 1.6f : 1.1f);
+    const Structure& x = s.structures[n]; if (x.alive && x.vulnerable && x.team != c.team) offer(structureId(n), x.pos, m.mode == MODE_SIEGE ? 4.f : 1.1f);
   }
   if (s.titan.alive && s.titan.team != c.team) offer(ID_TITAN, s.titan.pos, m.mode == MODE_TITAN ? 1.9f : 1.f);
   if (c.me.kit == THORNE) {   // seeds heal friends
@@ -218,7 +220,7 @@ void chooseMode(Ctx& c) {
   if (const Structure* x = front(s, u8(1 - c.team)); x && x->vulnerable && m.dive) {
     float d = distXZ(x->pos, c.pos);
     int close = foesNear(c, c.pos, 11);
-    u[MODE_SIEGE] = (.82f + .25f * (1 - x->hp / std::max(1.f, x->maxHp))) * (1 - smoothstep(24, 44, d)) + (m.stance == STANCE_PUSH ? .1f : 0.f) - .13f * close - need * .4f * J;
+    u[MODE_SIEGE] = (1.05f + .25f * (1 - x->hp / std::max(1.f, x->maxHp))) * (1 - smoothstep(24, 44, d)) + (m.stance == STANCE_PUSH ? .1f : 0.f) - .13f * close - need * .4f * J;
   }
 
   int near = 0; for (const Minion& mn : s.minions) near += mn.alive && mn.team != c.team && distXZ(mn.pos, c.pos) < 15 && (m.dive || c.lane(mn.pos) < m.anchor + 7);
@@ -246,6 +248,7 @@ void chooseMode(Ctx& c) {
     u[MODE_TITAN] = (m.stance == STANCE_TITAN ? .72f : .35f) * (1 - smoothstep(30, 50, d)) + (d < 20 ? last * .35f : 0.f) - c.foes * .08f;
   }
 
+  if (m.dive && m.stance == STANCE_PUSH && u[MODE_SIEGE] > .25f) u[MODE_SIEGE] += .55f;
   u[m.mode] += .12f;                                       // hysteresis
   if (c.tick - m.modeTick < secs(.7f)) u[m.mode] += .1f;
   int best = MODE_HOLD; for (int n = 1; n < MODE_COUNT; n++) if (u[n] > u[best]) best = n;

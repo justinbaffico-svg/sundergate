@@ -135,6 +135,11 @@ float World::navHeight(float x, float z) const {
   if (std::fabs(x) >= 88 || std::fabs(z) >= 28) return Rift;
   return std::max(Rift, d->height[node(x, z)]);
 }
+bool World::onLane(float x, float z) const {
+  if (std::fabs(x) >= 88 || std::fabs(z) >= 28) return false;
+  int i = node(x, z);
+  return d->flow[BLUE][i] >= 0 || d->flow[RED][i] >= 0;
+}
 Vec3 World::flowDir(int team, Vec3 p) const {
   int i = node(p.x, p.z);
   int j = d->flow[team == RED][i];

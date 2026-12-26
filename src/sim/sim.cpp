@@ -1,6 +1,38 @@
 #include "sim/combat.h"
 
 namespace sg {
+namespace {
+// Prefer the original shelf. When it is lost, search outward along the lane
+// and inward toward the spine. Never put a relic on cover or in a void.
+void placeRelics(MatchState& s, const World& w) {
+  for (int i = 0; i < MAX_PICKUPS; ++i) {
+    auto& r = s.pickups[i];
+    if (s.tick < r.respawnAt || (sundering(s) && s.tick >= s.sunderStart + SUNDER_WARN)) {
+      r.active = 0;
+      continue;
+    }
+    auto place = [&](Vec3 p) {
+      if (!w.onLane(p.x, p.z)) return false;
+      float y = w.groundY(p.x, p.z, 4);
+      if (y < -1 || y > 1 || std::abs(y - w.navHeight(p.x, p.z)) > .65f) return false;
+      if (w.groundY(p.x, p.z + .7f, 3) < y - 1 || w.groundY(p.x, p.z - .7f, 3) < y - 1) return false;
+      p.y = y + .7f;
+      if (w.solid(p) || w.solid(p + up(1))) return false;
+      r.pos = p;
+      r.active = 1;
+      return true;
+    };
+    if (r.active && place(r.pos)) continue;
+    r.active = 0;
+    float side = i < 2 ? -1.f : 1.f;
+    for (int dx = 0; dx <= (i % 2 ? 32 : 22) && !r.active; ++dx) {
+      float x = ((i % 2 ? 38 : 14) + dx) * side;
+      for (int z = 5; z >= -5; --z)
+        if (place({x, 0, i % 2 ? float(z) : -float(z)})) break;
+    }
+  }
+}
+} // namespace
 void Sim::init(const MatchConfig& cfg) {
   cfg_ = cfg;
   rng = Rng(cfg.seed);
@@ -40,7 +72,7 @@ void Sim::init(const MatchConfig& cfg) {
     in_[i].yaw = h.mv.yaw;
     in_[i].aim = h.aim;
   }
-  constexpr float xs[] = {26, 48, 72}, health[] = {4350, 5400, 7350};
+  constexpr float xs[] = {26, 48, 72}, health[] = {5200, 6100, 7400};
   for (int i = 0; i < MAX_STRUCTURES; i++) {
     auto& x = s.structures[i];
     x.alive = 1;
@@ -52,12 +84,7 @@ void Sim::init(const MatchConfig& cfg) {
     x.hp = x.maxHp = health[x.type];
     x.yaw = x.team == BLUE ? 0 : PI;
   }
-  for (int i = 0; i < MAX_PICKUPS; i++) {
-    auto& r = s.pickups[i];
-    r.active = 1;
-    r.pos = {(i < 2 ? -1.f : 1.f) * (i % 2 ? 38 : 14), 0, (i % 2 ? 5.f : -5.f)};
-    r.pos.y = std::max(-1.f, world.navHeight(r.pos.x, r.pos.z)) + .7f;
-  }
+  placeRelics(s, world);
 }
 void Sim::setInput(int i, const InputCmd& in) {
   if (i < 0 || i >= MAX_HEROES) return;
@@ -91,7 +118,7 @@ void SimOps::respawn(EntityId i, bool initial) {
   h.comboStep = 0;
   h.lastHitBy = ID_NONE;
   h.lastHitTick = 0;
-  hist.hurt = hist.lastBasic = 0;
+  hist.controlReady = hist.hurt = hist.lastBasic = 0;
   hist.dragged = ID_NONE;
   hist.struck = {};
   for (auto& tick : hist.hurtBy) tick = 0;
@@ -159,6 +186,7 @@ void SimOps::heroStep(EntityId i) {
       if (soil.hit && soil.block < 0 && soil.mat != MT_WOOD && soil.mat != MT_MASONRY)
         heal(from(i), i, h.maxHp * .012f);
     }
+    if (now >= hist.hurt + secs(5)) heal(from(i), i, h.maxHp * .016f);
     if (has(h, SECOND_WIND) && now >= hist.hurt + secs(5)) heal(from(i), i, h.maxHp * .02f);
     if (h.kit == BRAKKA && m.grounded)
       for (auto& c : rt.craters)
@@ -174,7 +202,10 @@ void SimOps::heroStep(EntityId i) {
   h.aim = input.aim;
   m.yaw = input.yaw;
   m.pitch = input.pitch;
-  if (pressed & BTN_PING) event(EV_PING, from(i), h.aim);
+  if (pressed & BTN_PING) {
+    s.pings[h.team] = {h.aim, now, i};
+    event(EV_PING, from(i), h.aim);
+  }
   bool stunned = active(h, ST_STUN, now) || active(h, ST_AIRBORNE, now);
   bool rooted = active(h, ST_ROOT, now);
   if (!stunned && now >= h.castUntil && now >= m.dashUntil) {
@@ -214,6 +245,7 @@ void SimOps::heroStep(EntityId i) {
     auto a = from(i, SLOT_DASH);
     h.readyAt[SLOT_DASH] = now + secs(7);
     h.charges[SLOT_DASH] = 0;
+    if (!heroDef(h.kit).ranged) status(a, i, ST_ARMOR, 2, 55);
     event(EV_DASH, a, start, 5, ID_NONE, normalize(m.dashVel));
     if (has(h, AFTERBURNER)) blast(a, start, 3, h.power, 1.4f, 8);
     if (has(h, QUICKDRAW)) {
@@ -268,7 +300,7 @@ void SimOps::heroStep(EntityId i) {
     }
   }
 }
-void Sim::step() {
+void Sim::step(bool thinkBots) {
   events_.clear();
   ops_.clear();
   if (s.phase != PH_PLAYING) return;
@@ -277,7 +309,7 @@ void Sim::step() {
   op.timeline();
   if (s.phase == PH_PLAYING) {
     for (int i = 0; i < MAX_HEROES; i++)
-      if (s.heroes[i].isBot) setInput(i, botThink(s, world, i, cfg_.difficulty, memory_[i], rng));
+      if (thinkBots && s.heroes[i].isBot) setInput(i, botThink(s, world, i, cfg_.difficulty, memory_[i], rng));
     for (int i = 0; i < MAX_HEROES && s.phase == PH_PLAYING; i++) op.heroStep(i);
     if (s.phase == PH_PLAYING) op.minions();
     if (s.phase == PH_PLAYING) op.towers();
@@ -286,5 +318,6 @@ void Sim::step() {
     if (s.phase == PH_PLAYING) op.zones();
   }
   world.step(s.tick);
+  placeRelics(s, world);
 }
 } // namespace sg

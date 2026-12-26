@@ -53,11 +53,15 @@ void SimOps::finish(u8 winner) {
 }
 void SimOps::timeline() {
   u32 elapsed = now - s.startTick;
-  if (elapsed == 1) event(EV_MATCH_START);
+  if (elapsed == 1) {
+    event(EV_MATCH_START);
+    // Apply the opening armour before anyone can fire.
+    for (int i = 0; i < MAX_HEROES; ++i) status(from(i), i, ST_ARMOR, 32, 500);
+  }
   int lost = 0;
   for (auto& x : s.structures)
     if (!x.alive && x.type != SX_GATE) lost++;
-  s.depth = s.seconds() / 60 + .75f * lost + .02f * (s.teamKills[0] + s.teamKills[1]);
+  s.depth = s.seconds() / 60 + .4f * lost + .015f * (s.teamKills[0] + s.teamKills[1]);
   if (s.sunderStart && now == s.sunderStart + SUNDER_TICKS) {
     event(EV_EPOCH, {ID_NONE, KIT_NONE, 0, s.epoch});
     if (s.epoch >= 2) {
@@ -92,8 +96,6 @@ void SimOps::timeline() {
     }
   } else if (now >= rt.nextWave)
     wave();
-  for (auto& r : s.pickups)
-    if (!r.active && now >= r.respawnAt) r.active = 1;
   if (!s.suddenDeath && elapsed >= secs(900)) {
     s.suddenDeath = 1;
     event(EV_SUDDEN_DEATH);
@@ -101,8 +103,10 @@ void SimOps::timeline() {
       if (!h.alive) h.respawnAt = std::min(h.respawnAt, now + secs(12));
     for (auto& m : s.minions)
       if (m.alive) {
-        m.hp *= 1.6f;
-        m.maxHp *= 1.6f;
+        // Ascension waves already received part of the sudden-death bonus.
+        float boost = 1.6f / 1.35f;
+        m.hp *= boost;
+        m.maxHp *= boost;
       }
   }
   auto& blue = s.structures[2];

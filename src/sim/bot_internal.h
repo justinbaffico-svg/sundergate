@@ -94,6 +94,7 @@ struct Ctx {
   u32 tick; u8 team; float f; int ally0, foe0;      ///< f = lane sign, ally0/foe0 = first hero index of each side
   Vec3 pos, eye; float hpF;
   bool vis[TEAM_SIZE] = {}; Vec3 epos[TEAM_SIZE]; float ed[TEAM_SIZE] = {};  ///< noticed enemies, where they are believed to be
+  int difficulty = DF_VETERAN;
   int foes = 0, friends = 0; float adv = .5f;       ///< within 16 m; friends includes me
   Threat threat; Hazard haz[8]; int hazards = 0;
   bool los(int e) const { return m.los >> e & 1; }
@@ -102,6 +103,10 @@ struct Ctx {
 };
 
 // ---------- Helpers (bot.cpp) ----------
+inline const TeamPing* rally(const Ctx& c) {
+  const auto& p = c.s.pings[c.team];
+  return p.tick && c.tick - p.tick < secs(5) && std::abs(p.pos.x) < 85 && std::abs(p.pos.z) < 22 ? &p : nullptr;
+}
 inline float hpFrac(const Hero& h) { return saturate(h.hp / std::max(1.f, h.maxHp)); }
 bool hasStatus(const Hero& h, u8 type, u32 tick);
 bool isCcd(const Hero& h, u32 tick);

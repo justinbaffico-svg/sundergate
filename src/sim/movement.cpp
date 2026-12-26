@@ -60,7 +60,7 @@ void stepMovement(MoveState& m, const InputCmd& in, const MoveParams& p, const W
       if (m.dashVel.y == 0) m.dashVel.y = -.001f;
     }
   } else {
-    bool coyote = m.grounded || (m.coyoteTick && tick <= m.coyoteTick + secs(.11f) && !m.jumps);
+    bool coyote = m.grounded || (m.coyoteTick && tick <= m.coyoteTick + secs(.30f) && !m.jumps);
     if (p.canJump && m.jumpUntil && tick <= m.jumpUntil && (coyote || (p.doubleJump && m.jumps < 2))) {
       m.vel.y = p.jumpSpeed;
       m.grounded = 0;
@@ -78,6 +78,20 @@ void stepMovement(MoveState& m, const InputCmd& in, const MoveParams& p, const W
     m.vel.y = std::max(m.vel.y - gravity * dt, p.hover ? -5.f : -42.f);
   }
   const float lift = p.hover ? .4f : 0.f;
+  // Mantle from the wall, never from open air. Give the capsule just enough
+  // upward speed to clear the lip. Ordinary steering and collision still run,
+  // so releasing the stick, knockback or a disappearing ledge can interrupt.
+  if (!forced && p.canMove && m.vel.y <= 0 && m.vel.y > -12 && lengthSq(wish) > .09f) {
+    Vec3 dir = normalize(wish);
+    Vec3 lip = m.pos + dir * (p.radius + .6f);
+    float top = w.groundY(lip.x, lip.z, m.pos.y - lift + 3.4f);
+    float rise = top + lift - m.pos.y;
+    if (rise > .5f && rise <= 3.2f && !w.solid({lip.x, top + p.height, lip.z}) &&
+        !w.raycast(m.pos + Vec3{0, p.height - .1f, 0}, {0, 1, 0}, rise + .2f).hit) {
+      m.vel.y = std::sqrt(2 * p.gravity * (rise + .24f)) + .5f * p.gravity * dt;
+      m.grounded = 0;
+    }
+  }
   int count = clamp(int(std::ceil(length(m.vel) * dt / .32f)), 1, 8);
   for (int i = 0; i < count; i++) {
     Vec3 next = m.pos + m.vel * (dt / count);

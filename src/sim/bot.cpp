@@ -93,6 +93,18 @@ void perceive(Ctx& c) {
       if (!h.alive || u16(u16(c.tick) - g.since) > secs(3)) g.known = 0;   // forgotten
     }
     c.vis[e] = see && g.known;
+    // Rank by proximity with a stable tie-break. All teammates see the
+    // same positions before movement, even across staggered think ticks.
+    if (c.vis[e] && !h.isBot && c.difficulty <= DF_VETERAN) {
+      int rank = 0;
+      for (int i = c.ally0; i < c.ally0 + TEAM_SIZE; ++i) {
+        const auto& ally = c.s.heroes[i];
+        if (i == c.i || !ally.alive || !ally.isBot) continue;
+        float other = distance(ally.mv.pos, h.mv.pos);
+        rank += other < d || (other == d && i < c.i);
+      }
+      if (rank >= (c.difficulty == DF_RECRUIT ? 2 : 3)) c.vis[e] = false;
+    }
     c.epos[e] = c.vis[e] ? h.mv.pos : Vec3{g.x / 64.f, g.y / 64.f, g.z / 64.f};
     c.ed[e] = distance(c.epos[e], c.pos);
     if (c.vis[e] && c.ed[e] < 16) { c.foes++; theirs += strength(h); }
@@ -269,9 +281,23 @@ InputCmd botThink(const MatchState& s, const World& w, int hero, int difficulty,
   m.lastTick = s.tick;
   const u8 team = me.team == RED ? RED : BLUE;
   const int kit = me.kit < NUM_HERO_KITS ? me.kit : 0;
-  Ctx c{s, w, m, rng, hero, me, kSkill[clamp(difficulty, 0, 3)], kRules[clamp(difficulty, 0, 3)], kKit[kit], s.tick, team, teamDir(team), team == BLUE ? 0 : TEAM_SIZE, team == BLUE ? TEAM_SIZE : 0,
+  difficulty = clamp(difficulty, 0, 3);
+  Skill skill = kSkill[difficulty];
+  // Teammates respond faster to a nearby player's engage. This only
+  // changes decision cadence, not the human's stats or enemy targeting.
+  if (me.isBot && (difficulty == DF_VETERAN || difficulty == DF_WARLORD)) {
+    for (const auto& ally : s.heroes) {
+      if (ally.isBot || ally.team != team || !ally.alive || distXZ(ally.mv.pos, me.mv.pos) > 24) continue;
+      skill.castGap *= .8f;
+      skill.thinkEvery *= .8f;
+      skill.uptime = std::min(1.f, skill.uptime + (difficulty == DF_VETERAN ? .12f : .14f));
+      break;
+    }
+  }
+  Ctx c{s, w, m, rng, hero, me, skill, kRules[difficulty], kKit[kit], s.tick, team, teamDir(team), team == BLUE ? 0 : TEAM_SIZE, team == BLUE ? TEAM_SIZE : 0,
         me.mv.pos, me.mv.pos + Vec3{0, heroDef(kit).height * .8f, 0}, hpFrac(me)};
 
+  c.difficulty = difficulty;
   cardChoice(c, cmd);
   if (!me.alive || s.phase == PH_ENDED) {
     m.target = m.shoot = m.track = ID_NONE; m.pendSlot = NONE8; m.mode = MODE_HOLD; m.stuck = 0; m.wantTicks = 0; m.hopUntil = 0;

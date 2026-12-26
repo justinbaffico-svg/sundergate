@@ -128,6 +128,7 @@ struct Pickup { u8 active = 0; Vec3 pos; u32 respawnAt = 0; };
 struct Titan { u8 alive = 0, team = NEUTRAL, anim = AN_IDLE; u32 animTick = 0; Vec3 pos, vel; float yaw = 0, hp = 0, maxHp = 1; EntityId target = ID_NONE; u32 nextAttack = 0; };
 
 enum Phase : u8 { PH_WARMUP, PH_PLAYING, PH_ENDED };
+struct TeamPing { Vec3 pos; u32 tick = 0; EntityId hero = ID_NONE; };
 struct MatchState {
   u32 tick = 0; u8 phase = PH_WARMUP; u8 winner = NEUTRAL; u8 suddenDeath = 0;
   u32 startTick = 0, endTick = 0;
@@ -142,6 +143,7 @@ struct MatchState {
   Structure structures[MAX_STRUCTURES];
   Pickup pickups[MAX_PICKUPS];
   Titan titan;
+  TeamPing pings[2];
   float seconds() const { return tick > startTick ? (tick - startTick) * DT : 0.f; }
 };
 constexpr u32 SUNDER_WARN = secs(3), SUNDER_BLAST = secs(2), SUNDER_REBUILD = secs(5), SUNDER_TICKS = SUNDER_WARN + SUNDER_BLAST + SUNDER_REBUILD;

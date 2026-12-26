@@ -488,3 +488,106 @@ TEST(sim_full_pool_timing) {
   double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / s.tick;
   printf("Entity pool stress: %.3f ms/tick for %u ticks incl World\n", ms, s.tick);
 }
+
+TEST(sim_mantle_and_crumble) {
+  World w;
+  w.init(1);
+  w.apply({OP_FILL, MT_ROCK, {2, 1.4f, 0}, 1.55f, 1, {}, 300});
+  MoveState m;
+  m.pos = {-2, 0, 0};
+  m.grounded = 1;
+  InputCmd input;
+  input.moveX = 1;
+  MoveParams p;
+  float peak = 0;
+  for (u32 t = 1; t < 40; ++t) {
+    stepMovement(m, input, p, w, t, DT);
+    peak = std::max(peak, m.pos.y);
+  }
+  CHECK(peak > 2.7f && peak < 3.8f && m.pos.x > 2);
+  m = {};
+  m.grounded = 1;
+  m.pos = {-4, 0, 0};
+  w.apply({OP_CARVE, MT_ROCK, m.pos, 6});
+  input = {};
+  for (u32 t = 40; t < 47; ++t) stepMovement(m, input, p, w, t, DT);
+  input.buttons = BTN_JUMP;
+  stepMovement(m, input, p, w, 47, DT);
+  CHECK(m.vel.y > 0 && m.jumps == 1);
+  input.buttons = BTN_DASH;
+  p.canDash = true;
+  stepMovement(m, input, p, w, 48, DT);
+  CHECK(m.dashUntil > 48);
+}
+
+TEST(sim_relic_shelves) {
+  auto sim = duel();
+  auto& s = sim->s;
+  for (int epoch = 0; epoch < 4; epoch++) {
+    if (epoch) {
+      s.tick = secs(240.f * epoch) - 1;
+      tick(*sim, SUNDER_TICKS + 1);
+      CHECK(s.epoch == epoch);
+    }
+    for (auto& r : s.pickups) {
+      CHECK(r.active && sim->world.onLane(r.pos.x, r.pos.z));
+      CHECK(std::abs(sim->world.groundY(r.pos.x, r.pos.z, 4) + .7f - r.pos.y) < .02f);
+    }
+    Vec3 p = s.pickups[0].pos;
+    sim->terrain({OP_CARVE, MT_ROCK, p, 5});
+    tick(*sim);
+    CHECK(s.pickups[0].active && distXZ(s.pickups[0].pos, p) > 3);
+  }
+}
+
+TEST(sim_recruit_control_recovery_and_ping) {
+  Sim sim;
+  MatchConfig cfg;
+  cfg.difficulty = DF_RECRUIT;
+  cfg.slots[0].isBot = 0;
+  sim.init(cfg);
+  SimOps op(sim);
+  op.status(op.from(5), 0, ST_STUN, .4f);
+  InputCmd c;
+  c.buttons = BTN_PING;
+  c.aim = {-7, 0, 2};
+  sim.setInput(0, c);
+  tick(sim, 15);
+  CHECK(sim.s.pings[BLUE].tick == 1 && sim.s.pings[BLUE].hero == 0 && sim.s.pings[RED].tick == 0);
+  SimOps next(sim);
+  next.status(next.from(6), 0, ST_ROOT, 1);
+  next.push(next.from(7), 0, up(12), 1);
+  auto& h = sim.s.heroes[0];
+  CHECK(!active(h, ST_AIRBORNE, sim.s.tick) && !active(h, ST_ROOT, sim.s.tick));
+  tick(sim, 50);
+  SimOps later(sim);
+  later.status(later.from(6), 0, ST_ROOT, 1);
+  CHECK(active(h, ST_ROOT, sim.s.tick));
+}
+
+TEST(sim_siege_repairs_severed_lane) {
+  auto sim = duel();
+  auto& s = sim->s;
+  auto& w = sim->world;
+  for (auto& h : s.heroes) h.alive = 0;
+  tick(*sim);
+  for (auto& m : s.minions) m.alive = 0;
+  for (float z = -24; z <= 24; z += 3)
+    for (float y = 0; y >= -12; y -= 3)
+      sim->terrain({OP_CARVE, MT_ROCK, {0, y, z}, 3.6f});
+  tick(*sim);
+  CHECK(w.groundY(0, 0, 2) < RIFT_KILL_Y);
+  auto& crew = s.minions[0];
+  crew = {};
+  crew.team = BLUE;
+  crew.type = MN_SIEGE;
+  crew.hp = crew.maxHp = 1450;
+  crew.alive = 1;
+  crew.pos = {-12, 0, 0};
+  bool repaired = false;
+  for (int n = 0; n < int(secs(11)); ++n) {
+    tick(*sim);
+    for (auto& op : sim->ops()) repaired |= op.kind == OP_HEAL;
+  }
+  CHECK(repaired && crew.alive && crew.pos.x > 3);
+}
