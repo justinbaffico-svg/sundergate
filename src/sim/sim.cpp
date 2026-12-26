@@ -177,7 +177,10 @@ void SimOps::heroStep(EntityId i) {
   h.aim = input.aim;
   m.yaw = input.yaw;
   m.pitch = input.pitch;
-  if (pressed & BTN_PING) event(EV_PING, from(i), h.aim);
+  if (pressed & BTN_PING) {
+    s.pings[h.team] = {h.aim, now, i};
+    event(EV_PING, from(i), h.aim);
+  }
   bool stunned = active(h, ST_STUN, now) || active(h, ST_AIRBORNE, now);
   bool rooted = active(h, ST_ROOT, now);
   if (!stunned && now >= h.castUntil && now >= m.dashUntil) {

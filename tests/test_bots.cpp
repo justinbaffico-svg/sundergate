@@ -137,3 +137,16 @@ TEST(bots_do_not_feed_a_parry) {
 TEST(bots_pick_cards) {
   Stage g; Hero& h = g.put(0, BRAKKA, {-60, 0, 0}); h.offer[0] = h.offer[1] = h.offer[2] = 0; int t = g.until(0, BTN_AUG1 | BTN_AUG2 | BTN_AUG3, 200); CHECK(t > 10); CHECK(t < 120);
 }
+
+TEST(bots_team_ping) {
+  Stage g;
+  g.put(0, ODESSA, {0, 0, 0});
+  g.put(1, BRAKKA, {0, 0, 4}, 1, false);
+  g.s.pings[BLUE] = {{-15, 0, 0}, g.s.tick, 1};
+  CHECK(g.drift(0, 30).x < -3);
+  g.put(5, CINDER9, {3, 0, -2}, .6f, false);
+  g.put(6, GRIMSHAW, {5, 0, 4}, 1, false);
+  g.s.pings[BLUE] = {{5, 0, 4}, g.s.tick, 1};
+  for (int t = 0; t < 30; t++) g.step(false);
+  CHECK(g.peek(0).target == heroId(6));
+}

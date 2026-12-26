@@ -100,11 +100,15 @@ TEST(net_delta_fuzz) {
     s.structures[4].hp = i * 3;
     s.pickups[1].respawnAt = i * 4;
     s.titan.pos = point();
+    if (i % 3) s.pings[i % 2] = {point(), s.tick, heroId((i % 2) * TEAM_SIZE + i % TEAM_SIZE)};
     bytes.clear();
     encodeSnapshot({bytes}, s, base, 3);
     Reader r{bytes};
     patched = decoded;
     CHECK(decodeSnapshot(r, patched, 3) && r.done());
+    for (int team = 0; team < 2; team++)
+      CHECK(patched.pings[team].tick == s.pings[team].tick && patched.pings[team].hero == s.pings[team].hero &&
+            closeVec(patched.pings[team].pos, s.pings[team].pos));
     auto& q = patched.heroes[3];
     CHECK(patched.tick == s.tick && patched.depth == s.depth && patched.teamKills[1] == i);
     CHECK(closeVec(q.mv.pos, h.mv.pos) && closeVec(q.mv.vel, h.mv.vel) && q.lastSeq == h.lastSeq);

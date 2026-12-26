@@ -102,6 +102,10 @@ struct Ctx {
 };
 
 // ---------- Helpers (bot.cpp) ----------
+inline const TeamPing* rally(const Ctx& c) {
+  const auto& p = c.s.pings[c.team];
+  return p.tick && c.tick - p.tick < secs(5) && std::abs(p.pos.x) < 85 && std::abs(p.pos.z) < 22 ? &p : nullptr;
+}
 inline float hpFrac(const Hero& h) { return saturate(h.hp / std::max(1.f, h.maxHp)); }
 bool hasStatus(const Hero& h, u8 type, u32 tick);
 bool isCcd(const Hero& h, u32 tick);

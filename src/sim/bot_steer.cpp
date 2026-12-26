@@ -89,7 +89,7 @@ Vec3 safeDir(Ctx& c, Vec3 want, bool urgent, bool& jump, bool& run) {
   return best * (found ? l : .4f);
 }
 
-struct Goal { Vec3 at; float keep = 0; bool combat = false; };
+struct Goal { Vec3 at; float keep = 0; bool combat = false, regroup = false; };
 
 Vec3 onFloor(const Ctx& c, Vec3 p) {
   static const float zs[] = {1, .5f, 0}, xs[] = {0, -3, -6};
@@ -110,6 +110,17 @@ Goal formation(const Ctx& c) {
 
 Goal goalFor(const Ctx& c) {
   const Mem& m = c.m; const MatchState& s = c.s; Goal g;
+  // A marker on a foe calls focus. Open ground calls a regroup, including
+  // falling back toward our Gate. Never abandon a needed heal to follow.
+  if (auto ping = rally(c); ping && m.mode != MODE_HOME && m.mode != MODE_RELIC &&
+      !foesNear(c, ping->pos, 4) && !isVoid(c.w, ping->pos)) {
+    bool back = c.lane(ping->pos) < c.lane(c.pos) - 3;
+    if (back || (c.hpF > .35f && m.mode != MODE_RETREAT && m.mode != MODE_SIEGE)) {
+      g.at = ping->pos;
+      g.keep = 2; g.regroup = true;
+      return g;
+    }
+  }
   switch (m.mode) {
     case MODE_FIGHT: {
       if (!isHero(m.target)) return formation(c);
@@ -325,7 +336,7 @@ void steer(Ctx& c, InputCmd& cmd) {
   }
 
   float nearest = 99; int near = -1; for (int e = 0; e < TEAM_SIZE; e++) if (c.vis[e] && c.ed[e] < nearest) { nearest = c.ed[e]; near = e; }
-  if (m.mode == MODE_RETREAT) {
+  if (m.mode == MODE_RETREAT && !g.regroup) {
     want = retreatDir(c); urgent = true; travel = true;
     if (nearest < 20) want = want + Vec3{-want.z, 0, want.x} * (m.strafe * .35f * c.sk.strafe);   // weave
     if (nearest < 9 && dashReady(c) && c.me.lastHitTick && t - c.me.lastHitTick < secs(1)) dash = want;

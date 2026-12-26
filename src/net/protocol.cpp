@@ -187,7 +187,7 @@ struct Patch {
 // even when it fits in padding. Unvisited bindings are simulation-only.
 template <class IO, class State> void schema(IO& io, State& s, int owner) {
   auto& [tick, phase, winner, sudden, start, end, depth, epoch, sunder, kills, heroes, minions, projectiles, zones,
-         structures, pickups, titan] = s;
+         structures, pickups, titan, pings] = s;
   io.start(1);
   io(tick);
   io(phase, winner, sudden);
@@ -195,6 +195,11 @@ template <class IO, class State> void schema(IO& io, State& s, int owner) {
   io(depth);
   io(epoch, sunder);
   io(kills);
+  // Use the two remaining header mask bits. Unpinged frames stay byte-identical.
+  for (auto& ping : pings) {
+    auto& [pos, when, sender] = ping;
+    io(pos, when, sender);
+  }
   io.finish(1);
   io.array(
       heroes,
@@ -312,6 +317,11 @@ bool decodeSnapshot(Reader& r, MatchState& s, int owner) {
   schema(patch, s, owner);
   if (!r.ok || s.phase > PH_ENDED || s.winner > NEUTRAL || s.epoch > 3)
     return false;
+  for (int t = 0; t < 2; ++t) {
+    auto& ping = s.pings[t];
+    if (ping.tick > s.tick || (ping.tick ? !isHero(ping.hero) || ping.hero / TEAM_SIZE != t : ping.hero != ID_NONE))
+      return false;
+  }
   for (auto& h : s.heroes) {
     if ((h.kit >= NUM_HERO_KITS && h.kit != KIT_NONE) || h.team > RED || h.anim >= AN_COUNT ||
         h.augmentCount > MAX_AUGMENTS || !(h.maxHp > 0))

@@ -148,6 +148,7 @@ void chooseTarget(Ctx& c) {
     if (d < 5) v += .3f;                                                // cannot ignore the one in my face
     if (tower && !m.dive && c.lane(c.epos[e]) > c.lane(tower->pos) - 9) v -= .7f * c.sk.judgement;
     if (m.target == heroId(c.foe0 + e)) v += .25f;
+    if (auto ping = rally(c); ping && distXZ(ping->pos, c.epos[e]) < 4) v += 2;
     if (d > reach + 16) v -= .5f;
     if (v > best) { best = v; pick = heroId(c.foe0 + e); }
   }
@@ -157,6 +158,7 @@ void chooseTarget(Ctx& c) {
   float range = c.k.ab[SLOT_BASIC].range + (c.k.melee ? 1.f : 0.f); float sb = 0; EntityId shoot = ID_NONE;
   auto offer = [&](EntityId e, Vec3 p, float v) {
     float d = distXZ(p, c.pos) - entityRadius(s, e); if (d > range) return;
+    if (auto ping = rally(c); ping && distXZ(ping->pos, p) < 3) v += 3;
     v += .3f * (1 - d / range) + (m.shoot == e ? .2f : 0.f); if (v > sb) { sb = v; shoot = e; }
   };
   for (int e = 0; e < TEAM_SIZE; e++) {
