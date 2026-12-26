@@ -47,6 +47,12 @@ void SimOps::status(Attack a, EntityId j, u8 type, float seconds, float mag) {
       return;
   } else if (isHero(j)) {
     auto& h = s.heroes[j];
+    if (!h.isBot && (type == ST_ROOT || type == ST_AIRBORNE || type == ST_STUN) &&
+        sim.cfg_.difficulty <= DF_VETERAN) {
+      auto& ready = rt.heroes[j].controlReady;
+      if (now < ready) return;
+      ready = until + secs(sim.cfg_.difficulty == DF_RECRUIT ? 1.6f : .45f);
+    }
     Status* replace = h.status;
     for (auto& v : h.status) {
       if (v.type == type) {
@@ -91,6 +97,7 @@ void SimOps::push(Attack a, EntityId j, Vec3 velocity, float stun) {
   if (!alive(j)) return;
   if (isHero(j)) {
     auto& h = s.heroes[j];
+    if (!h.isBot && now < rt.heroes[j].controlReady) return;
     if (active(h, ST_UNTARGETABLE, now) || (h.kit == SERAPH && lengthSq(velocity) < 64)) return;
     if (team(a.src) != h.team && isHero(a.src)) {
       h.lastHitBy = a.src;

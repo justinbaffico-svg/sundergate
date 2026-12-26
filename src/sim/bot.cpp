@@ -93,6 +93,18 @@ void perceive(Ctx& c) {
       if (!h.alive || u16(u16(c.tick) - g.since) > secs(3)) g.known = 0;   // forgotten
     }
     c.vis[e] = see && g.known;
+    // Rank by proximity with a stable tie-break. All teammates see the
+    // same positions before movement, even across staggered think ticks.
+    if (c.vis[e] && !h.isBot && (&c.sk == &kSkill[DF_RECRUIT] || &c.sk == &kSkill[DF_VETERAN])) {
+      int rank = 0;
+      for (int i = c.ally0; i < c.ally0 + TEAM_SIZE; ++i) {
+        const auto& ally = c.s.heroes[i];
+        if (i == c.i || !ally.alive || !ally.isBot) continue;
+        float other = distance(ally.mv.pos, h.mv.pos);
+        rank += other < d || (other == d && i < c.i);
+      }
+      if (rank >= (&c.sk == &kSkill[DF_RECRUIT] ? 2 : 3)) c.vis[e] = false;
+    }
     c.epos[e] = c.vis[e] ? h.mv.pos : Vec3{g.x / 64.f, g.y / 64.f, g.z / 64.f};
     c.ed[e] = distance(c.epos[e], c.pos);
     if (c.vis[e] && c.ed[e] < 16) { c.foes++; theirs += strength(h); }

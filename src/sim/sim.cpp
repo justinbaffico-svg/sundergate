@@ -1,6 +1,37 @@
 #include "sim/combat.h"
 
 namespace sg {
+namespace {
+// Prefer the original shelf. When it is lost, search outward along the lane
+// and inward toward the spine. Never put a relic on cover or in a void.
+void placeRelics(MatchState& s, const World& w) {
+  for (int i = 0; i < MAX_PICKUPS; ++i) {
+    auto& r = s.pickups[i];
+    if (s.tick < r.respawnAt || (sundering(s) && s.tick >= s.sunderStart + SUNDER_WARN)) {
+      r.active = 0;
+      continue;
+    }
+    auto place = [&](Vec3 p) {
+      float y = w.groundY(p.x, p.z, 4);
+      if (y < -1 || y > 1 || std::abs(y - w.navHeight(p.x, p.z)) > .65f) return false;
+      if (w.groundY(p.x, p.z + .7f, 3) < y - 1 || w.groundY(p.x, p.z - .7f, 3) < y - 1) return false;
+      p.y = y + .7f;
+      if (w.solid(p) || w.solid(p + up(1))) return false;
+      r.pos = p;
+      r.active = 1;
+      return true;
+    };
+    if (r.active && place(r.pos)) continue;
+    r.active = 0;
+    float side = i < 2 ? -1.f : 1.f;
+    for (int dx = 0; dx <= 20 && !r.active; ++dx) {
+      float x = ((i % 2 ? 38 : 14) + dx) * side;
+      for (int z = 5; z >= -5; --z)
+        if (place({x, 0, i % 2 ? float(z) : -float(z)})) break;
+    }
+  }
+}
+} // namespace
 void Sim::init(const MatchConfig& cfg) {
   cfg_ = cfg;
   rng = Rng(cfg.seed);
@@ -52,12 +83,7 @@ void Sim::init(const MatchConfig& cfg) {
     x.hp = x.maxHp = health[x.type];
     x.yaw = x.team == BLUE ? 0 : PI;
   }
-  for (int i = 0; i < MAX_PICKUPS; i++) {
-    auto& r = s.pickups[i];
-    r.active = 1;
-    r.pos = {(i < 2 ? -1.f : 1.f) * (i % 2 ? 38 : 14), 0, (i % 2 ? 5.f : -5.f)};
-    r.pos.y = std::max(-1.f, world.navHeight(r.pos.x, r.pos.z)) + .7f;
-  }
+  placeRelics(s, world);
 }
 void Sim::setInput(int i, const InputCmd& in) {
   if (i < 0 || i >= MAX_HEROES) return;
@@ -91,7 +117,7 @@ void SimOps::respawn(EntityId i, bool initial) {
   h.comboStep = 0;
   h.lastHitBy = ID_NONE;
   h.lastHitTick = 0;
-  hist.hurt = hist.lastBasic = 0;
+  hist.controlReady = hist.hurt = hist.lastBasic = 0;
   hist.dragged = ID_NONE;
   hist.struck = {};
   for (auto& tick : hist.hurtBy) tick = 0;
@@ -293,5 +319,6 @@ void Sim::step(bool thinkBots) {
     if (s.phase == PH_PLAYING) op.zones();
   }
   world.step(s.tick);
+  placeRelics(s, world);
 }
 } // namespace sg

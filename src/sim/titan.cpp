@@ -92,8 +92,6 @@ void SimOps::timeline() {
     }
   } else if (now >= rt.nextWave)
     wave();
-  for (auto& r : s.pickups)
-    if (!r.active && now >= r.respawnAt) r.active = 1;
   if (!s.suddenDeath && elapsed >= secs(900)) {
     s.suddenDeath = 1;
     event(EV_SUDDEN_DEATH);

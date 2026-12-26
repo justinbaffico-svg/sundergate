@@ -378,11 +378,16 @@ void steer(Ctx& c, InputCmd& cmd) {
     if ((c.threat.big || c.threat.eta < .4f) && dashReady(c) && (c.threat.big || c.hpF < .7f)) dash = c.threat.away;
   }
 
-  if (c.pos.y > 3 && mv.grounded && c.w.navHeight(c.pos.x, c.pos.z) < NO_FLOOR) {
+  if (mv.grounded && c.w.navHeight(c.pos.x, c.pos.z) < NO_FLOOR && (c.pos.y > 1 || m.stuck >= 2)) {
     Vec3 toward; float distance;
-    if (nearestGround(c, c.pos, toward, distance)) {
+    if (!nearestGround(c, c.pos, toward, distance) && std::abs(c.pos.z) > 12) {
+      toward = {0, 0, c.pos.z > 0 ? -1.f : 1.f};
+      distance = 10;
+    }
+    if (lengthSq(toward) > .5f) {
       cmd.moveX = toward.x; cmd.moveZ = toward.z;
       if (distance > 2) cmd.buttons |= BTN_JUMP;
+      if (distance > 4 && dashReady(c)) cmd.buttons |= BTN_DASH;
       return;
     }
   }

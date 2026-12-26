@@ -33,6 +33,9 @@ void SimOps::minions() {
     auto id = minionId(i);
     bool siege = m.type == MN_SIEGE, melee = m.type == MN_MELEE;
     float reach = siege ? 12 : melee ? 1.45f : 8.5f;
+    // Late siege shells can lob over defenders, forcing them to leave
+    // the safety of the Gate and intercept the incoming wave.
+    float siegeRange = s.suddenDeath ? 32 : s.epoch == 3 ? 23 : 12;
     if ((now + i) % 6 == 0 || !visible(m.target) || team(m.target) == m.team) {
       float best = 1e6f;
       m.target = ID_NONE;
@@ -40,7 +43,7 @@ void SimOps::minions() {
         if (team(j) == m.team || !visible(j) || (isStructure(j) && !s.structures[j - ID_STRUCTURE].vulnerable))
           return;
         float d = body(j).distanceTo(m.pos + up(.75f));
-        if (d > std::max(10.f, reach)) return;
+        if (d > (siege && isStructure(j) ? siegeRange : std::max(10.f, reach))) return;
         float priority = isMinion(j) ? 0 : isStructure(j) ? (siege ? -2 : 1) : 2;
         if (isHero(j))
           for (int k = 0; k < MAX_HEROES; k++)
@@ -71,7 +74,8 @@ void SimOps::minions() {
       Vec3 delta = dst.center() - origin;
       float d = length(delta);
       dir = heading(delta);
-      if (dst.distanceTo(origin) <= reach && (siege || !w.raycast(origin, normalize(delta), d).hit)) {
+      float range = siege && isStructure(m.target) ? siegeRange : reach;
+      if (dst.distanceTo(origin) <= range && (siege || !w.raycast(origin, normalize(delta), d).hit)) {
         attacking = true;
         if (now >= m.nextAttack) {
           m.anim = AN_BASIC_A;
@@ -79,7 +83,7 @@ void SimOps::minions() {
           m.nextAttack = now + secs(siege ? 2.4f : melee ? 1.1f : 1.4f);
           float dmg = (siege ? 240 : melee ? 27 : 32) * (1 + .045f * s.depth) * (s.suddenDeath ? 2 : 1);
           Attack a = from(id, siege ? MP_SIEGE_SHELL : MP_MINION_BOLT);
-          event(EV_CAST, a, origin, reach, m.target, normalize(delta));
+          event(EV_CAST, a, origin, range, m.target, normalize(delta));
           if (melee) {
             event(EV_IMPACT, a, dst.center(), .5f, m.target, dir);
             damage(a, m.target, dmg, true, true);
@@ -110,10 +114,11 @@ void SimOps::minions() {
           m.vel = dir * speed + up(11);
           m.grounded = 0;
         } else if (rise < -1.2f) {
+          m.vel = {}; // No landing yet. Wait for regrowth instead of marching into the void.
           for (float gap = 1.5f; gap <= 3.75f; gap += .75f) {
             Vec3 land = m.pos + dir * gap;
             float y = w.groundY(land.x, land.z, m.pos.y + 1.3f);
-            if (y > m.pos.y - 1.5f) {
+            if (y > m.pos.y - 1.5f && w.groundY(land.x + dir.x * .6f, land.z + dir.z * .6f, m.pos.y + 1.3f) > m.pos.y - 1.5f) {
               m.vel = dir * 5.4f + up(9);
               m.grounded = 0;
               break;

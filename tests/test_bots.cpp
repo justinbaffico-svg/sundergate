@@ -150,3 +150,23 @@ TEST(bots_team_ping) {
   for (int t = 0; t < 30; t++) g.step(false);
   CHECK(g.peek(0).target == heroId(6));
 }
+
+TEST(bots_share_human_focus) {
+  for (int difficulty : {DF_RECRUIT, DF_VETERAN, DF_NIGHTMARE}) {
+    Stage g;
+    g.df = difficulty;
+    g.put(0, BRAKKA, {0, 0, 0}, 1, false);
+    for (int i = 5; i < 10; ++i) g.put(i, ODESSA, {10, 0, float(i - 7)});
+    int peak = 0;
+    for (int t = 0; t < 120; ++t) {
+      g.step(false);
+      int focus = 0;
+      for (int i = 5; i < 10; ++i) {
+        auto m = g.peek(i);
+        focus += m.target == 0 || m.shoot == 0 || (m.pendSlot != bot::NONE8 && m.pendTgt == 0);
+      }
+      peak = std::max(peak, focus);
+    }
+    CHECK(peak == (difficulty == DF_RECRUIT ? 2 : difficulty == DF_VETERAN ? 3 : 5));
+  }
+}
