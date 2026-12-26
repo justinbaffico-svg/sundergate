@@ -80,10 +80,11 @@ struct World::Impl {
   void mark(int x,int y,int z);
   void invalidate(Vec3 p,float r);
   void refresh(bool all=false);
+  void flood();
   void change(int i,u8 state,Vec3 impulse={});
   void set(int i,u8 value,u8 material,u8 glow);
   void advance(int i,u32 now);
-  void paint(land::Brush b,bool replay);
+  void paint(land::Brush b,u32* replay);
   void transition(u32 oldTime,u32 time);
   void load(int epoch);
 };

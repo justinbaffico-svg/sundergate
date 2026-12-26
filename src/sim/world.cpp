@@ -79,7 +79,7 @@ void World::Impl::advance(int i,u32 now){
   if(!e.until && !e.start && !e.hot) active[i/32]&=~(1u<<(i%32));
   else checksum^=cellHash(i,e,v,m,h);
 }
-void World::Impl::paint(Brush b,bool replay){
+void World::Impl::paint(Brush b,u32* replay){
   Vec3 p=Vec3{float(b.x),float(b.y),float(b.z)}/256;
   float r=b.radius/256.f;
   Vec3 q=(p-GRID_ORIGIN)/CELL;
@@ -98,7 +98,7 @@ void World::Impl::paint(Brush b,bool replay){
         if(replay && (active[i/32]&bit)){
           checksum^=cellHash(i,e,den[i],mat[i],heat[i]);
           u32 t=b.tick-((b.tick-(i/32))&7);
-          advance(i,std::max(t<=b.tick?t:0u,tick));
+          advance(i,std::max(t<=b.tick?t:0u,replay[i]));
         }
         Edit old=e;
         u8 base=home().den[i];
@@ -106,7 +106,7 @@ void World::Impl::paint(Brush b,bool replay){
           if(dist>0 || !(active[i/32]&bit))continue;
           // Explicit restoration also repairs the permanently damaged outer arena.
           e.hot=0;e.until=0;e.fill=e.mat=0;
-          if(e.start)e.start=b.tick+1;
+          if(e.start && e.start>b.tick)e.start=b.tick+1;
         }else if(b.kind==OP_FILL){
           u8 v=encode(smoothMax((int(den[i])-128)/Scale,-dist));
           if(v<=den[i] && !(e.until && dist<0))continue;
@@ -127,6 +127,7 @@ void World::Impl::paint(Brush b,bool replay){
         if(active[i/32]&bit)checksum^=cellHash(i,old,den[i],mat[i],heat[i]);
         active[i/32]|=bit;
         advance(i,b.tick);
+        if(replay)replay[i]=b.tick;
       }
 }
 void World::Impl::change(int i,u8 state,Vec3 impulse){
@@ -148,7 +149,7 @@ void World::apply(const TerrainOp& o) {
   if(w.journal.size()<MaxOps)w.journal.push_back(b);else w.overflow=true;
   int idx=cellIndex(clamp(int(std::round(o.pos.x/CELL))+110,0,GNX-1),clamp(int(std::round(o.pos.y/CELL))+20,0,GNY-1),clamp(int(std::round(o.pos.z/CELL))+35,0,GNZ-1));
   u8 material=w.mat[idx];
-  w.paint(b,false);
+  w.paint(b,nullptr);
   if(o.kind==OP_FILL || o.kind==OP_CARVE){
     if(w.ev.size()<w.ev.capacity())w.ev.push_back({u8(o.kind==OP_FILL?WE_FILLED:WE_CARVED),u8(o.kind==OP_FILL?b.mat:material),0,o.pos,o.dir,r});
   }
