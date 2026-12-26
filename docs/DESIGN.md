@@ -108,3 +108,21 @@ Stylised realism: chunky readable silhouettes, bevelled forms, painterly colour,
 bloom only on emissives, long warm sun in Genesis; hazy amber in Fracture; red-black with ember fog in Inferno; indigo-magenta
 void with aurora in Ascension. Never flat-shaded programmer art, never noisy. The rift below always glows.
 UI: heraldic-industrial. Dark glass panels, thin gold rules, condensed bold display type, team colours used sparingly.
+
+## Sound direction
+Weighty, physical, dark. Impacts are stone, iron, wood, dirt, fire and air; magic is pressure, breath, low growls and strained metal.
+**Never in play:** arpeggios, fanfares, beeps, bell chimes, pitch-swept zaps, springs, slide whistles. Rewards are one short low hit with an iron or stone body.
+Pip is funny through mechanisms (ratchets, launcher thunk, steam), not notes.
+
+**Less is louder.** The sim emits 40 to 50 events a second in a fight; the player should hear about 7 to 11 new sounds, and rarely more than four that compete.
+`web/js/audio/director.js` judges everything that arrives in one frame together:
+1. Always heard: my ultimate, a heavy hit on me, low health, a tower locking onto me, an enemy ultimate nearby or aimed at the ground, my Gate under attack, the Sundering.
+2. Then my abilities and hits, big destruction, enemy abilities close by.
+3. Everything else (other heroes' basics, minions, heals, statuses) is quiet, merged, or only feeds a low battle bed.
+
+Floods collapse: hits in one frame become one stronger hit, damage ticks on me add up over half a second, and held abilities (Flame Jet, Meltdown, Thunderdome, Singularity) are loops.
+Budgets live in `web/js/audio/voices.js`: 14 voices on desktop and 9 on phones, 4 new sounds per quarter second for the crowd plus 2 kept free for the player, small caps per category, priority stealing.
+Player and threat sounds duck everyone else and the music; big blasts dip the whole mix briefly so their tail blooms. Fight about -16 LUFS, crest above 14 dB.
+
+**Music** sits 10 dB or more under the action: low strings, brass swells, war drums, worked metal, drones. A root, a fifth, at most one dark third. No melody during fights.
+Recorded material is CC0 or public domain only, credited in [assets/audio/CREDITS.md](../assets/audio/CREDITS.md). Check any change with `node tools/audio_test.mjs`.

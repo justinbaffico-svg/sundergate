@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sundergate audio lab</title>
 <!-- Serve the repo root (node tools/audio_test.mjs --serve) and open /tools/audio_lab.html -->
 <style>body{margin:0;padding:16px;background:#14111d;color:#eee;font:14px system-ui}h2{font-size:15px;margin:18px 0 8px;color:#e8c46a}button,select{background:#2a2340;color:#eee;border:1px solid #54467c;border-radius:6px;padding:8px 10px;margin:2px;font:inherit;cursor:pointer}button:active{background:#54467c}label{margin-right:12px;white-space:nowrap}input[type=range]{vertical-align:middle}#info{position:sticky;top:0;background:#14111d;padding:6px 0;font-variant-numeric:tabular-nums;white-space:pre-wrap}table{border-collapse:collapse}td{padding:2px 6px 2px 0}</style>
-<div id="info">loading…</div>
+<div id="info">loading…</div><pre id="log" style="max-height:120px;overflow:auto;margin:0;color:#9a93b5"></pre>
 <div>
   <label>master <input type="range" data-vol="master" min="0" max="1" step=".01" value="1"></label>
   <label>music <input type="range" data-vol="music" min="0" max="1" step=".01" value="1"></label>
@@ -14,6 +14,7 @@
 <div><label>combat heat: press repeatedly <button id="fight">Fight nearby</button></label></div>
 <h2>Heroes (cast / impact / explosion / beam)</h2><table id="heroes"></table>
 <h2>Game events</h2><div id="events"></div>
+<h2>World pieces (SG.world)</h2><div id="world"></div>
 <h2>Every sound</h2><div id="all"></div>
 <h2>Menu UI</h2><div id="ui"></div>
 <script type="module">
@@ -45,6 +46,8 @@ const G = [['explosion r1', E.EXPLOSION, { value: 1 }], ['r3', E.EXPLOSION, { va
   ['level up', E.LEVEL_UP, { dst: 0 }], ['augment', E.AUGMENT, { dst: 0 }], ['hit marker', E.DAMAGE, { src: 0, dst: 6, value: 40 }], ['crit', E.DAMAGE, { src: 0, dst: 6, sub: 1, value: 90 }], ['take damage', E.DAMAGE, { src: 6, dst: 0, value: 80 }], ['heal', E.HEAL, { dst: 0, value: 120 }], ['stunned', E.STATUS, { dst: 0, sub: 1 }],
   ['death', E.DEATH, { dst: 0, src: 6 }], ['kill', E.DEATH, { dst: 6, src: 0 }], ['ring-out', E.DEATH, { dst: 6, src: 0, sub: 1 }], ['respawn', E.RESPAWN, { dst: 0 }], ['streak 2', E.STREAK, { src: 0, value: 2 }], ['streak 3', E.STREAK, { src: 0, value: 3 }], ['streak 4', E.STREAK, { src: 0, value: 4 }], ['streak 5', E.STREAK, { src: 0, value: 5 }], ['wave', E.WAVE], ['ping', E.PING]];
 for (const [t, type, o] of G) btn(events, t, () => { if (audio.debug().state !== 'playing') state('playing'); ev(type, o); });
+for (const [k, kind] of [['broken', 0], ['carved', 3], ['settling', 2], ['raised', 4]]) for (const [m, mat] of [['dirt', 1], ['stone', 7], ['crystal', 4], ['wood', 8], ['metal', 9], ['leaves', 10]]) for (const size of kind === 0 || kind === 3 ? [1, 3, 6] : [2]) btn(world, `${m} ${k} ${size} m`, () => { if (audio.debug().state !== 'playing') state('playing'); SG.world(kind, mat, ...pos(), size); });
+const lines = []; audio.trace(e => { lines.unshift(`${e.t.toFixed(2)}  ${e.what.padEnd(5)} ${e.name.padEnd(16)} ${e.why || (e.bus ? `${e.bus}  priority ${e.prio}  ${e.dB.toFixed(1)} dB  voice ${e.live}` : '')}`); lines.length = Math.min(lines.length, 60); log.textContent = lines.join('\n'); });
 for (const n of lab.SFX_NAMES) btn(all, n, () => audio.ui(n));
 for (const n of ['click', 'hover', 'confirm', 'back', 'error', 'open', 'close']) btn(document.getElementById('ui'), n, () => audio.ui(n));
 for (const r of document.querySelectorAll('[data-vol]')) r.oninput = () => audio.setVolume(r.dataset.vol, +r.value);

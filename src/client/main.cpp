@@ -21,6 +21,7 @@ EM_JS(void, jsState, (const char* p), { if (globalThis.SG && SG.state) SG.state(
 EM_JS(void, jsListener, (float x, float y, float z, float yaw), { if (globalThis.SG && SG.listener) SG.listener(x, y, z, yaw); });
 EM_JS(void, jsEvent, (int type, int kit, int slot, int sub, int team, int src, int dst, float x, float y, float z, float v),
       { if (globalThis.SG && SG.event) SG.event(type, kit, slot, sub, team, src, dst, x, y, z, v); });
+EM_JS(void, jsWorld, (int kind, int mat, float x, float y, float z, float size), { if (globalThis.SG && SG.world) SG.world(kind, mat, x, y, z, size); });
 EM_JS(void, jsNetSend, (const u8* p, int n), { if (globalThis.SG && SG.netSend) SG.netSend(HEAPU8.slice(p, p + n)); });
 
 namespace {
@@ -30,6 +31,7 @@ struct Client {
   std::unique_ptr<Session> session; NetSessionBase* net = nullptr; Mode mode = Mode::Attract;
   int w = 1280, h = 720, preview = -1; Quality quality = Q_HIGH; bool ready = false, paused = false, autopilot = false, aimAssist = true, endedSent = false;
   float shake = 1, hurt = 0, grey = 0, fps = 60; double last = 0, time = 0, hudAt = 0;
+  struct { Vec3 at; float volume = 0, weight = 0; double next = 0; } crumble[WE_FILLED + 1][MT_COUNT];  // see worldSounds()
   struct { float mx = 0, my = 0, lx = 0, ly = 0; int buttons = 0, device = 0; } in;
   float flash[MAX_HEROES + MAX_MINIONS] = {};
   std::string names[MAX_HEROES]; std::string json; double attractRestart = 0; AimResult aim;
@@ -114,6 +116,21 @@ void buildActors() {
   for (const Pickup& k : c.pickups) if (k.active) { ActorView a; a.model = MDL_RELIC; a.pos = k.pos + Vec3{0, .25f + .12f * std::sin(float(C.time) * 2), 0}; a.yaw = float(C.time) * 1.4f; a.height = 1; out.push_back(a); }
 }
 
+// Destruction for audio, merged per kind and material: at most one call per pair every 100 ms. Nearby pieces set the position.
+void worldSounds(const std::vector<WorldEvent>& events) {
+  Vec3 ear = C.rig.cam.pos;
+  for (const WorldEvent& e : events) {
+    float d2 = lengthSq(e.pos - ear); if (d2 > 80 * 80 || e.type > WE_FILLED || e.mat >= MT_COUNT) continue;
+    auto& c = C.crumble[e.type][e.mat]; float v = e.radius * e.radius * e.radius, k = v / (1 + d2 * .004f);
+    c.at += e.pos * k; c.weight += k; c.volume += v;
+  }
+  for (int t = 0; t <= WE_FILLED; t++) for (int m = 0; m < MT_COUNT; m++) {
+    auto& c = C.crumble[t][m]; if (c.weight <= 0 || C.time < c.next) continue;
+    Vec3 p = c.at * (1 / c.weight); if (C.mode != Mode::Attract) jsWorld(t, m, p.x, p.y, p.z, std::cbrt(c.volume));
+    c = {}; c.next = C.time + .1;
+  }
+}
+
 void handleEvents() {
   int me = C.session->localHero(); const MatchState& s = C.session->cur();
   for (const GameEvent& e : C.session->events) {
@@ -128,7 +145,7 @@ void handleEvents() {
   C.session->events.clear();
   World& w = C.session->world();
   for (const WorldEvent& e : w.events()) { C.debris.onWorldEvent(e, w); C.vfx.onWorldEvent(e); }
-  w.events().clear();
+  worldSounds(w.events()); w.events().clear();
 }
 
 void appendf(const char* f, ...) __attribute__((format(printf, 1, 2)));
