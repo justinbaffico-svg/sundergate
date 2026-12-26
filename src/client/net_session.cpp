@@ -332,7 +332,9 @@ public:
       if (join && !loading && (!latest || state(latest).phase != PH_ENDED))
         needSync = true;
     }
-    acc = std::min(acc + dt, 4 * MS);
+    // Allow playout to drain, but the frozen server no longer consumes inputs.
+    const bool ended = latest && state(latest).phase == PH_ENDED;
+    acc = ended ? 0 : std::min(acc + dt, 4 * MS);
     bool advanced = false;
     while (acc + 1e-6 >= MS) {
       acc -= MS;
