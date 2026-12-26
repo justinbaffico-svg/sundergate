@@ -1647,7 +1647,7 @@ input[type="text"] {
 .hud-lock-hint {
   display: none;
   position: fixed;
-  top: calc(50% + 42px);
+  bottom: 178px;
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 12px;

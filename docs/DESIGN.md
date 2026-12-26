@@ -4,8 +4,7 @@ Third-person hero-brawler. One lane, five versus five, all random, all mid. The 
 highland bridge between two Gates above a burning rift, and **everything in it can be blown apart**.
 The world heals, then dies, then is reborn as something nastier as the match gets deeper.
 
-All names, heroes, looks and text are original. Do not copy characters, names, art, UI or text from
-Predecessor, Paragon, League of Legends, Smite, Overwatch or anything else.
+All names, heroes, looks and text are original. Do not copy characters, names, art, UI or text from any other game.
 
 ## Pillars
 1. **Two minutes to fun.** Constant fights, short cooldowns, no mana, no shop. Works in a phone lobby.

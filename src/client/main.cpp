@@ -210,7 +210,7 @@ EM_BOOL frameLoop(double now, void*) {
   } else if (me >= 0) {
     MoveState m = S.localMove(); float height = heroDef(s.heroes[me].kit).height; Vec3 feet = dead ? s.heroes[me].mv.pos : m.pos;
     if (dead) for (int i = 0; i < 5; i++) { int k = (me / 5) * 5 + (me + 1 + i) % 5; if (s.heroes[k].alive) { for (auto& a : F.actors) if (a.id == heroId(k)) feet = a.pos; break; } }  // spectate an ally
-    C.rig.follow(feet, height, S.world(), dt, saturate(length(Vec3{m.vel.x, 0, m.vel.z}) / 9)); F.localPos = feet;
+    C.rig.follow(feet, height, S.world(), s, dt, saturate(length(Vec3{m.vel.x, 0, m.vel.z}) / 9)); F.localPos = feet;
     AimResult wide = C.rig.aim(F.actors, S.world(), feet, 1); C.rig.friction += ((wide.target != ID_NONE ? 1.f : 0.f) - C.rig.friction) * damp(12, dt);
     C.aim = assisted ? wide : C.rig.aim(F.actors, S.world(), feet, .12f);
   } else { C.rig.attract(s, S.world(), float(C.time), dt); F.localPos = C.rig.cam.pos + C.rig.cam.forward * 15; }

@@ -1,6 +1,23 @@
 #include "client/camera.h"
 namespace sg {
-void CameraRig::follow(Vec3 feet, float height, const World& w, float dt, float speed01) {
+namespace {
+/// Towers and Gates are models, not terrain, so the camera boom tests them separately. Returns the clear distance.
+float clearOfStructures(const MatchState& s, Vec3 from, Vec3 dir, float maxT) {
+  static const Vec3 half[3] = {{2.0f, 8.f, 2.0f}, {2.5f, 8.f, 2.5f}, {1.7f, 11.f, 5.0f}};
+  for (const Structure& x : s.structures) {
+    if (!x.alive) continue;
+    Vec3 h = half[x.type]; Vec3 lo = x.pos - Vec3{h.x, .5f, h.z}, hi = x.pos + h; float t0 = -1e9f, t1 = 1e9f;
+    const float o[3] = {from.x, from.y, from.z}, d[3] = {dir.x, dir.y, dir.z}, a[3] = {lo.x, lo.y, lo.z}, b[3] = {hi.x, hi.y, hi.z}; bool miss = false;
+    for (int i = 0; i < 3 && !miss; i++) {
+      if (std::fabs(d[i]) < 1e-5f) { miss = o[i] < a[i] || o[i] > b[i]; continue; }
+      float u = (a[i] - o[i]) / d[i], v = (b[i] - o[i]) / d[i]; if (u > v) std::swap(u, v); t0 = std::max(t0, u); t1 = std::min(t1, v);
+    }
+    if (!miss && t0 <= t1 && t0 > 0) maxT = std::min(maxT, t0);  // t0 <= 0: already inside, let the boom leave
+  }
+  return maxT;
+}
+}  // namespace
+void CameraRig::follow(Vec3 feet, float height, const World& w, const MatchState& s, float dt, float speed01) {
   Vec3 want = feet + Vec3{0, height * .86f + .25f, 0};
   if (first_ || distance(want, pivot_) > 9) { pivot_ = want; first_ = false; dist_ = 5; }
   // Horizontal follow is tight, vertical is softer so stairs and craters do not jolt the view.
@@ -12,6 +29,7 @@ void CameraRig::follow(Vec3 feet, float height, const World& w, float dt, float 
   if (side.hit) shoulder = pivot_ + r * std::max(0.f, side.t - .25f);
   RayHit h = w.raycast(shoulder, -f, desired + .35f);
   float allowed = h.hit ? std::max(.7f, h.t - .35f) : desired;
+  allowed = std::max(.7f, std::min(allowed, clearOfStructures(s, shoulder, -f, desired + .4f) - .4f));
   dist_ = allowed < dist_ ? allowed : dist_ + (allowed - dist_) * damp(5, dt);
   eye_ = shoulder - f * dist_;
   cam.pos = eye_; cam.forward = f; cam.fovY = fov;
