@@ -32,7 +32,7 @@ struct Client {
   float shake = 1, hurt = 0, grey = 0, fps = 60; double last = 0, time = 0, hudAt = 0;
   struct { float mx = 0, my = 0, lx = 0, ly = 0; int buttons = 0, device = 0; } in;
   float flash[MAX_HEROES + MAX_MINIONS] = {};
-  std::string names[MAX_HEROES]; std::string json; u32 prevTick = 0; AimResult aim;
+  std::string names[MAX_HEROES]; std::string json; double attractRestart = 0; AimResult aim;
 } C;
 
 const char* kModelFiles[MDL_COUNT] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
@@ -50,7 +50,7 @@ void loadModels() {
 }
 
 void beginSession(std::unique_ptr<Session> s, Mode m) {
-  C.session = std::move(s); C.mode = m; C.net = nullptr; C.autopilot = false; C.paused = false; C.endedSent = false; C.hurt = C.grey = 0; C.prevTick = 0;
+  C.session = std::move(s); C.mode = m; C.net = nullptr; C.autopilot = false; C.paused = false; C.endedSent = false; C.hurt = C.grey = 0; C.attractRestart = 0;
   C.renderer.resetWorld(); C.vfx.reset(); C.debris.reset(); C.in = {}; C.in.device = 0;
   int me = C.session->localHero(); C.rig.snapTo(me >= 5 ? PI : 0);
   jsState(m == Mode::Attract ? "attract" : "playing");
@@ -222,8 +222,11 @@ EM_BOOL frameLoop(double now, void*) {
   // The verdict and awards are captured synchronously by the ended callback.
   if (now - C.hudAt > 66 || (s.phase == PH_ENDED && !C.endedSent && me >= 0)) { C.hudAt = now; sendHud(); }
   if (s.phase == PH_ENDED) {
-    if (C.mode == Mode::Attract) { if (s.tick > s.endTick + secs(6)) startAttract(); }
-    else if (!C.endedSent) { C.endedSent = true; jsState("ended"); }
+    if (C.mode == Mode::Attract) {
+      // Simulation ticks stop at endTick. Run the victory pose timer on the frame clock.
+      if (!C.attractRestart) C.attractRestart = now + 6000;
+      if (now >= C.attractRestart) startAttract();
+    } else if (!C.endedSent) { C.endedSent = true; jsState("ended"); }
   }
   return EM_TRUE;
 }
