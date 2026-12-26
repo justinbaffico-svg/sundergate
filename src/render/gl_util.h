@@ -13,7 +13,7 @@ struct Program {
   GLuint id = 0; const char* name = "";
   void begin(const char* name, const char* defines, const char* vsCommon, const char* vs, const char* fsCommon, const char* fs);
   bool finish();
-  void destroy();
+  void destroy(); void forget() { id = 0; n_ = 0; }   ///< forget() after context loss: the object no longer exists
   void use() const { glUseProgram(id); }
   GLint loc(const char* u);                    ///< cached; pass string literals
   void set(const char* u, float a) { glUniform1f(loc(u), a); }

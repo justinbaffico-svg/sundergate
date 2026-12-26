@@ -98,6 +98,7 @@ void main() {
 }  // namespace
 
 bool Post::init(Quality q) {
+  if (caps().contextLost) for (Program* p : {&down_, &up_, &comp_, &fxaa_, &copyP_, &ssao_, &blur_, &aoMul_, &shaftP_}) p->forget();
   q_ = q; hdr_ = caps().halfColor; fmt_ = !hdr_ ? GL_RGBA8 : (q == Q_LOW && caps().floatColor) ? GL_R11F_G11F_B10F : GL_RGBA16F; ms_ = q >= Q_HIGH && hdr_ ? std::min(4, caps().maxSamples) : 0; if (ms_ < 2) ms_ = 0;
   char def[64]; snprintf(def, sizeof def, "#define Q %d\n#define sat01(x) clamp(x, 0., 1.)\n", int(q)); const char* vs = glsl::kFullscreenVs;
   struct { Program* p; const char *n, *f; } L[] = {{&down_, "bloom down", kDown}, {&up_, "bloom up", kUp}, {&comp_, "composite", kComp}, {&fxaa_, "fxaa", kFxaa}, {&copyP_, "copy", kCopy}, {&ssao_, "ssao", kSsao}, {&blur_, "ao blur", kBlur}, {&aoMul_, "ao apply", kAoMul}, {&shaftP_, "shafts", kShaft}};

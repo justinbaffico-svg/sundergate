@@ -32,7 +32,7 @@ Vec4 v4(Vec3 v, float w) { return {v.x, v.y, v.z, w}; }
 struct Renderer::Impl {
   Quality q = Q_HIGH; int w = 1, h = 1; bool lost = false, ok = false, needVfxInit = false;
   MaterialLibrary mats; Terrain terrain; Blocks blocks; Actors actors; Atmosphere air; Post post;
-  Program ground, groundZ, block, blockZ, leaf, leafZ, grass, actor, actorZ, ghost, sky; GLuint ubo = 0, shadowTex = 0, shadowFbo[3] = {}; FrameUbo U; Mat4 lightVp[3]; u32 frame = 0; bool stale = false, farValid = false;
+  Program ground, groundZ, block, blockZ, leaf, leafZ, grass, actor, actorZ, ghost, sky; GLuint ubo = 0, shadowTex = 0, shadowFbo[3] = {}; FrameUbo U; Mat4 lightVp[3]; u32 frame = 0; bool stale = false, farValid = false, showcase = false; Vec3 stage;
   // Dynamic resolution
   float scale = 1, avg = 16.6f, hold = 0, ceiling = 1; float calm = 0;
   GLuint query[4] = {}; int qHead = 0, qTail = 0; bool qOpen = false; float gpuMs = 0;
@@ -58,7 +58,7 @@ bool Renderer::Impl::create() {
 void Renderer::Impl::destroy(bool dead) {
   mats.albedo = dead ? 0 : mats.albedo; mats.detail = dead ? 0 : mats.detail; mats.noise = dead ? 0 : mats.noise; mats.destroy(); terrain.destroy(dead); blocks.destroy(dead); actors.destroy(dead); post.destroy(dead); if (dead) { ubo = shadowTex = 0; for (GLuint& f : shadowFbo) f = 0; for (GLuint& x : query) x = 0; invalidateHelpers(); }
   deleteBuf(ubo); deleteTex(shadowTex); for (GLuint& f : shadowFbo) deleteFbo(f); if (query[0]) { glDeleteQueries(4, query); for (GLuint& x : query) x = 0; }
-  if (!dead) for (Program* p : {&ground, &groundZ, &grass, &block, &blockZ, &leaf, &leafZ, &actor, &actorZ, &ghost, &sky}) p->destroy();
+  for (Program* p : {&ground, &groundZ, &grass, &block, &blockZ, &leaf, &leafZ, &actor, &actorZ, &ghost, &sky}) dead ? p->forget() : p->destroy();
 }
 void Renderer::Impl::timer(bool begin) {
   if (!caps().timer) return; constexpr GLenum ELAPSED = 0x88BF;
@@ -75,7 +75,7 @@ void Renderer::Impl::cascades(const Camera& c, Vec3 sun) {
   const Tier& t = kTiers[q]; Vec3 up = std::fabs(sun.y) > .95f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}; Mat4 bias; for (int i : {0, 5, 10}) bias.m[i] = .5f; for (int i : {12, 13, 14}) bias.m[i] = .5f; Vec3 fw = normalize(Vec3{c.forward.x, c.forward.y * .4f, c.forward.z});
   stale = t.cascades > 1 && farValid && (frame & 1);   // the widest cascade refreshes every other frame and keeps its old matrix in between
   for (int i = 0; i < 3; i++) {
-    int k = std::min(i, t.cascades - 1); if (stale && k == t.cascades - 1) continue; float R = t.cascadeR[k], tx = 2 * R / float(t.shadowRes); (&U.texel.x)[i] = tx; Vec3 at = c.pos + fw * (R * .78f); at.y = clamp(at.y, -8.f, 12.f);
+    int k = std::min(i, t.cascades - 1); if (stale && k == t.cascades - 1) continue; float R = t.cascadeR[k], tx = 2 * R / float(t.shadowRes); (&U.texel.x)[i] = tx; Vec3 at = c.pos + fw * (R * .78f); if (c.pos.y < 45) at.y = clamp(at.y, -8.f, 12.f); else at = c.pos + fw * std::min(R * .5f, 6.f);
     // Snap to whole texels in light space so edges never crawl as the camera moves.
     Mat4 v = lookAt({0, 0, 0}, -sun, up); Vec3 l = transformPoint(v, at); l.x = std::floor(l.x / tx) * tx; l.y = std::floor(l.y / tx) * tx; Mat4 p = ortho(l.x - R, l.x + R, l.y - R, l.y + R, -l.z - 110, -l.z + 110); lightVp[i] = p * v; U.shadow[i] = bias * lightVp[i];
   }
@@ -86,7 +86,7 @@ void Renderer::Impl::shadowPass(const Frustum&) {
   for (int i = 0; i < t.cascades; i++) {
     if (stale && i == t.cascades - 1) continue;
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo[i]); glViewport(0, 0, t.shadowRes, t.shadowRes); glClear(GL_DEPTH_BUFFER_BIT); Frustum f; f.from(lightVp[i]); const Mat4& m = lightVp[i];
-    groundZ.use(); groundZ.set("uLight", m); terrain.drawGround(groundZ, f, scratch); blockZ.use(); blockZ.set("uLight", m); blocks.draw(blockZ, false, nullptr); if (q > Q_LOW || i == 0) { leafZ.use(); leafZ.set("uLight", m); blocks.draw(leafZ, true, nullptr); } actorZ.use(); actorZ.set("uLight", m); actors.draw(actorZ, Actors::SHADOW, nullptr);
+    groundZ.use(); groundZ.set("uLight", m); terrain.drawGround(groundZ, f, scratch); if (showcase) terrain.drawDais(groundZ, stage, scratch); blockZ.use(); blockZ.set("uLight", m); blocks.draw(blockZ, false, nullptr); if (q > Q_LOW || i == 0) { leafZ.use(); leafZ.set("uLight", m); blocks.draw(leafZ, true, nullptr); } actorZ.use(); actorZ.set("uLight", m); actors.draw(actorZ, Actors::SHADOW, nullptr);
   }
   glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -98,7 +98,7 @@ void Renderer::Impl::lights(const FrameInput& f, const Vfx& vfx) {
 }
 
 static EM_BOOL onLost(int, const void*, void* p) { static_cast<Renderer::Impl*>(p)->lost = true; return EM_TRUE; }   // TRUE = preventDefault, so the browser may restore it
-static EM_BOOL onRestored(int, const void*, void* p) { auto* d = static_cast<Renderer::Impl*>(p); d->destroy(true); d->ok = d->create(); d->lost = false; d->needVfxInit = true; return EM_TRUE; }
+static EM_BOOL onRestored(int, const void*, void* p) { auto* d = static_cast<Renderer::Impl*>(p); d->destroy(true); caps().contextLost = true; d->ok = d->create(); caps().contextLost = false; d->lost = false; d->needVfxInit = true; return EM_TRUE; }
 
 bool Renderer::init(int w, int h, Quality q) {
   if (!d) d = new Impl; d->w = w; d->h = h; d->q = q; emscripten_set_webglcontextlost_callback("#game", d, EM_FALSE, onLost); emscripten_set_webglcontextrestored_callback("#game", d, EM_FALSE, onRestored); d->ok = d->create(); return d->ok;
@@ -116,12 +116,12 @@ void Renderer::render(const FrameInput& f, Vfx& vfx) {
 
   FrameUbo& U = r.U; U.vp = c.viewProj; U.view = c.view; U.invVp = inverse(c.viewProj); U.cam = v4(c.pos, f.time); U.sun = v4(k.sunDir, k.cloudShadow); U.sunCol = v4(k.sunCol, k.wind); U.ambUp = v4(k.ambUp, k.envGain); U.ambHz = v4(k.ambHz, 0); U.ambDn = v4(k.ambDn, 0);
   U.fogCol = v4(k.fogCol, k.fogDen); U.fogSun = v4(k.fogSun, k.fogFall); U.fogLow = v4(k.fogLow, k.lowDen); U.epoch = {ew[0], ew[1], ew[2], ew[3]}; U.misc = {r.air.dread(), 0, float(t.cascades), std::sin(f.time * 2)}; U.screen = {float(W), float(H), 1.f / W, 1.f / H}; U.focus = v4(f.localPos, 0); U.grass = v4(k.grass, k.grassDead); U.hot = v4(k.hot, k.hotAmt);
-  r.cascades(c, k.sunDir); r.lights(f, vfx); glBindBuffer(GL_UNIFORM_BUFFER, r.ubo); glBufferData(GL_UNIFORM_BUFFER, sizeof U, &U, GL_DYNAMIC_DRAW); glBindBufferBase(GL_UNIFORM_BUFFER, 0, r.ubo);
+  r.showcase = f.localPos.y > 45; r.stage = f.localPos; r.cascades(c, k.sunDir); r.lights(f, vfx); glBindBuffer(GL_UNIFORM_BUFFER, r.ubo); glBufferData(GL_UNIFORM_BUFFER, sizeof U, &U, GL_DYNAMIC_DRAW); glBindBufferBase(GL_UNIFORM_BUFFER, 0, r.ubo);
 
   r.timer(true); r.mats.bind(); bindTex(U_SHADOW, GL_TEXTURE_2D_ARRAY, r.shadowTex); r.shadowPass(view);
   auto scene = [&](GLuint fbo) { baselineState(); glBindFramebuffer(GL_FRAMEBUFFER, fbo); glViewport(0, 0, W, H); r.mats.bind(); bindTex(U_SHADOW, GL_TEXTURE_2D_ARRAY, r.shadowTex); glBindBufferBase(GL_UNIFORM_BUFFER, 0, r.ubo); };
   scene(r.post.sceneFbo()); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-  r.actor.use(); r.actors.draw(r.actor, Actors::SOLID, &stats); r.block.use(); r.blocks.draw(r.block, false, &stats); r.ground.use(); r.terrain.drawGround(r.ground, view, stats); r.terrain.drawScenery(r.ground, view, c.pos, f.time, ew, t.scenery, stats);
+  r.actor.use(); r.actors.draw(r.actor, Actors::SOLID, &stats); r.block.use(); r.blocks.draw(r.block, false, &stats); r.ground.use(); r.terrain.drawGround(r.ground, view, stats); r.terrain.drawScenery(r.ground, view, c.pos, f.time, ew, t.scenery, stats); if (r.showcase) r.terrain.drawDais(r.ground, f.localPos, stats);
   r.leaf.use(); r.blocks.draw(r.leaf, true, &stats); if (t.grass > 0) { r.grass.use(); r.terrain.drawGrass(r.grass, view, c.pos, t.grass, stats); }
   RenderContext rc{}; rc.frame = &f; rc.width = W; rc.height = H; rc.quality = r.q; rc.sunDir = k.sunDir; rc.sunColor = k.sunCol; rc.ambient = k.ambHz * .6f + k.ambUp * .4f; rc.exposure = k.exposure;
   vfx.drawOpaque(rc); scene(r.post.sceneFbo()); r.air.drawSky(r.sky); checkError("opaque");

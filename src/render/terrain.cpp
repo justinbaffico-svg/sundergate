@@ -104,6 +104,10 @@ void Terrain::buildScenery() {
     d = std::max(d, std::max(gap(gapA, .30f), gap(gapB, .16f))); mt = band < .2f ? MT_CRYSTAL : MT_ROCK; return -(d + (valueNoise(p * .45f, 6) - .5f) * .45f); };
   build(far_[3], 70, 70, 12, [ring](Vec3 p, u8& mt) { return ring(p, mt, .95f, 3.9f); });
   build(far_[4], 24, 24, 24, [](Vec3 p, u8& mt) { float n = valueNoise(p * .2f, 71) - .5f; mt = MT_CRYSTAL; float a = std::fabs(p.x) + std::fabs(p.z) * 1.2f + std::fabs(p.y) * .42f; return 4.2f + 3 * n - a * .8f; });  // Ascension shard
+  build(far_[5], 40, 30, 40, [](Vec3 p, u8& mt) { float r = std::sqrt(p.x * p.x + p.z * p.z), h = 9 - p.y, a = std::atan2(p.z, p.x), step = h < 2.2f ? 12.5f : h < 4.6f ? 15.f : 15.f - (h - 4.6f) * .85f + 3.2f * (valueNoise(p * .4f, 91) - .5f); float notch = h > 2.2f && h < 4.6f && std::fabs(std::fmod(a + 20.f, PI / 6) - PI / 12) < .05f ? .8f : 0.f; mt = r > 9.6f && r < 11.f && h < 1.2f ? MT_CRYSTAL : MT_ROCK; return std::min(h, step - notch - r); });
+}
+void Terrain::drawDais(Program& p, Vec3 feet, Renderer::Stats& st) {
+  const float s = .125f; const Mesh& m = far_[5]; p.set("uModel", trs(feet - Vec3{0, 9 * s, 0}, {}, {s, s, s})); p.set("uTexScale", .24f); glBindVertexArray(m.vao); glDrawElements(GL_TRIANGLES, m.indices, GL_UNSIGNED_SHORT, nullptr); st.drawCalls++; st.triangles += m.indices / 3;
 }
 void Terrain::drawScenery(Program& p, const Frustum& f, Vec3 eye, float time, const float ep[4], int budget, Renderer::Stats& st) {
   struct Place { u8 mesh; Vec3 pos; float scale, yaw, bob; };
