@@ -200,6 +200,7 @@ export function createHud({
 
   // Button wiring
   els.clockBtn?.addEventListener("click", () => onToggleScoreboard());
+  els.scoreboard?.addEventListener("click", () => onToggleScoreboard());
   els.pauseBtn?.addEventListener("click", () => onPauseClick());
   els.endPlayAgain?.addEventListener("click", () => onPlayAgain());
   els.endReturnTitle?.addEventListener("click", () => onReturnTitle());

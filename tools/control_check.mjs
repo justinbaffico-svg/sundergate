@@ -53,6 +53,23 @@ try {
     return { taps: frame()[4], released: frame()[4] };
   });
   assert.deepEqual(results, { taps: 2 | 4 | 8, released: 0 });
+  const ledger = await page.evaluate(() => {
+    const open = () => document.querySelector("#hud-scoreboard").classList.contains("is-open");
+    pad.buttons[8] = { pressed: true };
+    frame();
+    const held = open();
+    pad.buttons = [];
+    frame();
+    const released = open();
+    SGUI.showScoreboard(false);
+    SGUI.setTouchOn(true);
+    document.querySelector("#hud-clock-btn").click();
+    document.querySelector("#hud-scoreboard").click();
+    const tapped = open();
+    SGUI.showScoreboard(false);
+    return { held, released, tapped };
+  });
+  assert.deepEqual(ledger, { held: true, released: false, tapped: false });
   console.log("Control checks passed");
 } finally {
   await browser.close();

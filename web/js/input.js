@@ -551,7 +551,14 @@ export function createInputController({
       gp = pads.find((p) => p && p.connected);
       if (gp) activeGamepadIndex = gp.index;
     }
-    if (!gp || !gp.connected) return null;
+    if (!gp || !gp.connected) {
+      if (padScoreHeld) {
+        padScoreHeld = false;
+        onScoreboardToggle(false);
+      }
+      prevPadButtons.fill(false);
+      return null;
+    }
 
     const settings = getSettings();
     const dz = settings.padDeadzone ?? 0.16;
@@ -574,6 +581,13 @@ export function createInputController({
     // Pause button (Options / Menu = 9) works in both playing and paused states
     if (edge(9) && isPlaying()) {
       onPauseToggle();
+    }
+
+    // The scoreboard itself pauses gameplay input. Still observe its release.
+    const scoreDown = bPressed(8) || bPressed(17);
+    if (padScoreHeld && !scoreDown) {
+      padScoreHeld = false;
+      onScoreboardToggle(false);
     }
 
     // Menu UI navigation when not actively playing
@@ -633,7 +647,6 @@ export function createInputController({
     if (edge(12)) { buttons |= Button.AUG2; onAugmentPick(1); }
     if (edge(15)) { buttons |= Button.AUG3; onAugmentPick(2); }
 
-    const scoreDown = bPressed(8) || bPressed(17);
     if (scoreDown !== padScoreHeld) {
       padScoreHeld = scoreDown;
       onScoreboardToggle(scoreDown);
