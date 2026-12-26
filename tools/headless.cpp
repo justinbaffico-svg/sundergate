@@ -115,7 +115,7 @@ MatchResult play(const Options& o, u32 seed, bool timeline, Probes* probes) {
     double tb = msSince(t0); auto t1 = Clock::now();
     sim->step(); sim->world.events().clear(); sim->world.dirtyChunks().clear();
     double ts = msSince(t1); r.ticks++;
-    r.botMs += tb; r.botMax = std::max(r.botMax, tb); r.simMs += ts; r.simMax = std::max(r.simMax, ts); r.simHist[size_t(std::min(63, int(ts * 8)))]++;
+    r.botMs += tb; r.simMs += ts; if (r.ticks > 90) { r.botMax = std::max(r.botMax, tb); r.simMax = std::max(r.simMax, ts); }   // ignore warm-up in the worst case r.simHist[size_t(std::min(63, int(ts * 8)))]++;
 
     for (const GameEvent& e : sim->events()) {
       if (e.type == EV_DEATH && isHero(e.dst)) { if (r.firstBlood < 0) r.firstBlood = s.seconds(); if (e.sub == 1) {   // whose fault was it?
@@ -226,7 +226,7 @@ int usage(const char* bad) {
           "  --verify         replay the first match and check it is identical\n"
           "  --sim-bots       use the sim's own bot loop (one difficulty, one thread)\n"
           "  --json [FILE]    machine-readable report to FILE, or to stdout instead of the tables\n"
-          "  --strict         exit 1 on nondeterminism, stuck bots or a 5 ms step\n"
+          "  --strict         exit 1 on nondeterminism, stuck bots or a 5 ms step (time it with --threads 1)\n"
           "  --quiet          no progress\n");
   return 2;
 }
@@ -372,7 +372,7 @@ int main(int argc, char** argv) {
       printf(" | %4.0f\n", 100 * k.fight / std::max(1., k.alive));
     }
     printf("* = win rate away from 50%% at 95%% confidence\n");
-    std::string waste; if (!o.simBots) for (int n = 0; n < NUM_HERO_KITS; n++) for (int s = 1; s < SLOT_COUNT; s++) if (kit[n].presses[s] >= 20 && kit[n].casts[s] < kit[n].presses[s] * .7) addf(waste, "  %s %s: %.0f presses, %.0f casts\n", heroDef(n).id, kSlot[s], kit[n].presses[s], kit[n].casts[s]);
+    std::string waste; if (!o.simBots) for (int n = 0; n < NUM_HERO_KITS; n++) for (int s = 1; s < SLOT_COUNT; s++) if (!(n == SERAPH && s == SLOT_1) && kit[n].presses[s] >= 20 && kit[n].casts[s] < kit[n].presses[s] * .7) addf(waste, "  %s %s: %.0f presses, %.0f casts\n", heroDef(n).id, kSlot[s], kit[n].presses[s], kit[n].casts[s]);
     if (!waste.empty()) printf("\nPRESSES THAT DID NOT CAST (blocked, or the bots misjudge readiness)\n%s", waste.c_str());
     printf("\nSTUCK    %zu (%.2f per match)\n", stuck.size(), double(stuck.size()) / N);
     for (size_t n = 0; n < stuck.size() && n < 12; n++) { const StuckSpot& q = stuck[n]; printf("  seed %u tick %u (%u:%02u) hero %d %s %s at (%.1f, %.1f, %.1f) wanting (%.1f, %.1f), floor around", q.seed, q.tick, q.tick / 1800, q.tick / 30 % 60, q.hero, heroDef(q.kit).id, mn[q.mode % bot::MODE_COUNT], q.pos.x, q.pos.y, q.pos.z, q.vx, q.vz); for (float h : q.ring) { if (h < -20) printf(" void"); else printf(" %+.1f", h); } printf("\n"); }

@@ -6,6 +6,7 @@ namespace {
 constexpr float NO_FLOOR = -13.f;
 Vec3 flat(Vec3 v) { v.y = 0; return v; }
 Vec3 turn(Vec3 d, float a) { float s = std::sin(a), k = std::cos(a); return {d.x * k - d.z * s, 0, d.x * s + d.z * k}; }
+bool dashReady(const Ctx& c) { return ready(c, SLOT_DASH) && c.me.castUntil <= c.tick; }
 float len2(Vec3 v) { return std::sqrt(v.x * v.x + v.z * v.z); }
 
 bool inHazard(const Hazard& h, Vec3 p, float pad) {
@@ -279,7 +280,7 @@ void senseThreats(Ctx& c) {
 void steer(Ctx& c, InputCmd& cmd) {
   Mem& m = c.m; const MatchState& s = c.s; const u32 t = c.tick; const MoveState& mv = c.me.mv;
   Vec3 want, dash; bool jump = false, urgent = false, travel = false;
-  if (hasStatus(c.me, ST_ROOT, t)) { m.wantTicks = 0; return; }
+  if (hasStatus(c.me, ST_ROOT, t) || hasStatus(c.me, ST_AIRBORNE, t)) { m.wantTicks = 0; return; }
   if (sundering(s) && t >= s.sunderStart + SUNDER_WARN) {     // floating while the world is remade: drift to the spine
     want = {0, 0, clamp(-c.pos.z * .25f, -1.f, 1.f)}; cmd.moveZ = want.z; m.wantTicks = 0; m.stuck = 0; m.hopUntil = 0; return;
   }
@@ -288,14 +289,14 @@ void steer(Ctx& c, InputCmd& cmd) {
   if (!mv.grounded) {
     auto floorAt = [&](Vec3 p) { return c.w.groundY(p.x, p.z, c.pos.y + .5f) > -6; };
     Vec3 to = c.pos + flat(mv.vel) * .3f; bool under = floorAt(c.pos), ahead = floorAt(to);
-    if (t < m.hopUntil && c.pos.y > -6) { cmd.moveX = m.hopX; cmd.moveZ = m.hopZ; if (mv.vel.y < (m.stuck >= 3 ? 1.f : -3.f) && !under && !ahead) cmd.buttons |= ready(c, SLOT_DASH) ? BTN_DASH : BTN_JUMP; return; }
+    if (t < m.hopUntil && c.pos.y > -6) { cmd.moveX = m.hopX; cmd.moveZ = m.hopZ; if (mv.vel.y < (m.stuck >= 3 ? 1.f : -3.f) && !under && !ahead) cmd.buttons |= dashReady(c) ? BTN_DASH : BTN_JUMP; return; }
     if (!under || !ahead) {
       Vec3 d; float dist;
       if (nearestGround(c, c.pos, d, dist)) {
         cmd.moveX = d.x; cmd.moveZ = d.z;
         if (!under && mv.vel.y < 1) {
           cmd.buttons |= BTN_JUMP;
-          if (mv.vel.y < -2.5f && ready(c, SLOT_DASH)) cmd.buttons |= BTN_DASH;
+          if (mv.vel.y < -2.5f && dashReady(c)) cmd.buttons |= BTN_DASH;
           else if (m.pendSlot == NONE8 && mv.vel.y < -2) mobility(c, d);
         }
         return;
@@ -322,7 +323,7 @@ void steer(Ctx& c, InputCmd& cmd) {
   if (m.mode == MODE_RETREAT) {
     want = retreatDir(c); urgent = true; travel = true;
     if (nearest < 20) want = want + Vec3{-want.z, 0, want.x} * (m.strafe * .35f * c.sk.strafe);   // weave
-    if (nearest < 9 && ready(c, SLOT_DASH) && c.me.lastHitTick && t - c.me.lastHitTick < secs(1)) dash = want;
+    if (nearest < 9 && dashReady(c) && c.me.lastHitTick && t - c.me.lastHitTick < secs(1)) dash = want;
   } else {
     float gap = d - g.keep;
     if (d > g.keep + (g.combat ? 3.5f : 1.4f)) { want = path; travel = urgent = true; }
@@ -340,7 +341,7 @@ void steer(Ctx& c, InputCmd& cmd) {
     }
     if (m.mode == MODE_FIGHT && isHero(m.target) && c.k.melee) {
       float td = c.ed[m.target - c.foe0];
-      if (td > 5 && td < 10.5f && m.stance == STANCE_ENGAGE && c.hpF > .45f && ready(c, SLOT_DASH) && unit8(m.aggression) > .25f) dash = flat(c.epos[m.target - c.foe0] - c.pos);
+      if (td > 5 && td < 10.5f && m.stance == STANCE_ENGAGE && c.hpF > .45f && dashReady(c) && unit8(m.aggression) > .25f) dash = flat(c.epos[m.target - c.foe0] - c.pos);
     }
   }
 
@@ -358,7 +359,7 @@ void steer(Ctx& c, InputCmd& cmd) {
   if (m.mode != MODE_RELIC && m.mode != MODE_HOME) want += Vec3{m.edgeX * .01f, 0, m.edgeZ * .01f} * (travel && !g.combat ? .35f : .5f + .5f * c.sk.judgement);
   if (c.threat.any) {
     want = c.threat.away * 1.3f + want * .35f; urgent = true;
-    if ((c.threat.big || c.threat.eta < .4f) && ready(c, SLOT_DASH) && (c.threat.big || c.hpF < .7f)) dash = c.threat.away;
+    if ((c.threat.big || c.threat.eta < .4f) && dashReady(c) && (c.threat.big || c.hpF < .7f)) dash = c.threat.away;
   }
 
   if (m.trapped) { want = path; jump = t % 10 == 0; urgent = travel = true; dash = {}; if (nearest > 9 || t % 90 < 45) climbOut(c, path); }
@@ -371,8 +372,8 @@ void steer(Ctx& c, InputCmd& cmd) {
     if (m.stuck >= 2) m.side = -m.side;
     Vec3 shore; float far;
     if (m.stuck >= 3 && mv.grounded && !m.trapped && farShore(c, path, shore, far)) {   // running jump, dash at the top
-      if (far > 6.5f || !ready(c, SLOT_DASH)) mobility(c, shore);
-      if (m.pendSlot == NONE8 && far < (ready(c, SLOT_DASH) ? 8.5f : 4.2f)) { m.hopUntil = t + secs(1.3f); m.hopX = shore.x; m.hopZ = shore.z; }
+      if (far > 6.5f || !dashReady(c)) mobility(c, shore);
+      if (m.pendSlot == NONE8 && far < (dashReady(c) ? 8.5f : 4.2f)) { m.hopUntil = t + secs(1.3f); m.hopX = shore.x; m.hopZ = shore.z; }
     } else if (m.stuck == 4 || m.stuck == 7) { Vec3 e; if (safeEscape(c, path, 7, e) && !mobility(c, e)) dash = e; }
   }
   if (m.stuck) { jump |= t % 12 == 0; if (m.stuck >= 2) want = turn(normalize(want, path), (m.stuck >= 5 ? 2.1f : 1.1f) * m.side); }
@@ -381,7 +382,8 @@ void steer(Ctx& c, InputCmd& cmd) {
   if (!m.trapped) dir = safeDir(c, want, urgent, jump, run);
   else if (mv.grounded) for (float a : {0.f, .6f, -.6f, 1.2f, -1.2f, 2.2f, -2.2f, PI}) {   // down here only the open rift matters
     dir = turn(want, a); Vec3 p = c.pos + dir * .8f, q = c.pos + dir * 1.5f; if (c.w.groundY(p.x, p.z, c.pos.y + 1.8f) > NO_FLOOR && c.w.groundY(q.x, q.z, c.pos.y + 1.8f) > NO_FLOOR) break;
-  } float l = len2(dir); if (l > 1) dir = dir / l;
+  }
+  float l = len2(dir); if (l > 1) dir = dir / l;
   // Legs have weight: ease into a new direction, quicker when it matters.
   if (!m.trapped && !run) dir = lerp(Vec3{m.moveX, 0, m.moveZ}, dir, c.threat.any ? .8f : m.edgeX || m.edgeZ ? .5f : .3f);
   // Brake if momentum is about to carry us off an edge the wish itself would not cross.
