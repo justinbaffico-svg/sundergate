@@ -64,13 +64,13 @@ float sunShadow(vec3 p, vec3 n) {
   return r * cloudShade(p);
 }
 vec3 ambient(vec3 n, float y) {
-  vec3 w = n * n; float depth = smoothstep(4., -13., y);
-  vec3 dn = uAmbDn.rgb * (.45 + 1.5 * depth), side = mix(uAmbHz.rgb, uAmbDn.rgb, .15 + .45 * depth);
+  vec3 w = n * n; float depth = smoothstep(1., -12., y);   // above the deck the bounce comes off the ground, below it off the rift
+  vec3 dn = uAmbDn.rgb * (.10 + 1.8 * depth) + uAmbHz.rgb * .26 * (1. - depth), side = mix(uAmbHz.rgb, uAmbDn.rgb, .06 + .54 * depth);
   side += uFogSun.rgb * .12 * sq(sat(dot(n, normalize(vec3(uSun.x, 0., uSun.z))) * .5 + .5));
   return side * (w.x + w.z) + (n.y > 0. ? uAmbUp.rgb : dn) * w.y;
 }
 vec3 envSpec(vec3 r, float rough, float y) {
-  float t = smoothstep(0., .25 + rough * .9, abs(r.y)); vec3 c = mix(uAmbHz.rgb * 1.25, r.y > 0. ? uAmbUp.rgb : uAmbDn.rgb * 1.3, t);
+  float t = smoothstep(0., .25 + rough * .9, abs(r.y)); vec3 c = mix(uAmbHz.rgb * 1.25, r.y > 0. ? uAmbUp.rgb : mix(uAmbHz.rgb * .3, uAmbDn.rgb * 1.3, smoothstep(2., -8., y)), t);
 #if Q >= 1
   float cl = texture(uNoise, r.xz / (abs(r.y) + .35) * .11).r; c *= mix(1., .55 + cl * 1.0, (1. - rough) * .8);
 #endif

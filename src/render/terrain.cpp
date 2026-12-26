@@ -117,7 +117,7 @@ void Terrain::drawScenery(Program& p, const Frustum& f, Vec3 eye, float time, co
     const Place& q = L[i]; Vec3 pos = q.pos + Vec3{0, std::sin(time * .11f + float(i) * 1.7f) * q.bob * 1.4f, 0}; int mesh = q.mesh; Quat r = quatYaw(q.yaw); float s = q.scale;
     if (mesh == 3) r = r * quatAxisAngle({0, 0, 1}, .1f + .012f * time * (i ? 1 : -1)); else if (ep[3] > .5f && (i & 1)) { mesh = 4; s *= 1.5f; r = r * quatAxisAngle({0, 0, 1}, .5f * std::sin(float(i) * 3)); }
     const Mesh& m = far_[mesh]; if (!f.sphere(pos, m.radius * s)) continue; (void)eye;
-    p.set("uModel", trs(pos, r, {s, s, s})); p.set("uTexScale", std::sqrt(s) * .8f); glBindVertexArray(m.vao); glDrawElements(GL_TRIANGLES, m.indices, GL_UNSIGNED_SHORT, nullptr); st.drawCalls++; st.triangles += m.indices / 3;
+    p.set("uModel", trs(pos, r, {s, s, s})); p.set("uTexScale", std::max(1.01f, std::sqrt(s) * .8f)); glBindVertexArray(m.vao); glDrawElements(GL_TRIANGLES, m.indices, GL_UNSIGNED_SHORT, nullptr); st.drawCalls++; st.triangles += m.indices / 3;
   }
 }
 
@@ -132,7 +132,7 @@ layout(location=0) in vec3 aPos; uniform mat4 uModel; uniform mat4 uLight; void 
 )";
 const char* Terrain::kDepthFs = "void main() {}\n";
 const char* Terrain::kFs = R"(
-in vec3 vP; in vec3 vT; in vec4 vN; in vec4 vW0; in vec4 vW1; layout(location=0) out vec4 oCol;
+in vec3 vP; in vec3 vT; in vec4 vN; in vec4 vW0; in vec4 vW1; layout(location=0) out vec4 oCol; uniform highp float uTexScale;
 const float SCALE[7] = float[7](.30, .27, .19, .17, .24, .15, .24);
 void main() {
   vec3 n = normalize(vN.xyz), v = normalize(uCam.xyz - vP); float ao = vN.w, heat = vW1.w;
@@ -158,7 +158,7 @@ void main() {
     tint *= uEpoch.x + uEpoch.y * vec3(1.12, .84, .64) + uEpoch.z * vec3(.42, .34, .33) + uEpoch.w * vec3(.44, .38, .74); s.alb *= mix(vec3(1.), tint, rk * (1. - .6 * flat_)); }
   float pulse = .75 + .25 * sin(uCam.w * 1.3 + m0.b * 14.), vein = smoothstep(.46, .60, m0.r);
   if (k[3] > 0.) { float c = (a == 3 ? A.mask * ka : 0.) + (b == 3 && b != a ? B.mask * kb : 0.); s.emi += molten(sat(c * c * (.25 + .75 * vein)) * .8) * uHot.w * pulse * k[3]; }
-  if (uEpoch.y > .01 && k[3] < .5) { float c = textureGrad(uMatB, vec3(vT.xz * .11, 3.), dx.xz * .11, dy.xz * .11).w; float g = c * c * smoothstep(.53, .64, m0.r) * bw.y * step(.2, n.y); s.alb *= 1. - g * .8; s.emi += molten(g * .75) * uHot.w * uEpoch.y * pulse; }
+  float split = uEpoch.y + uMisc.x * 2.5 * step(uTexScale, 1.); if (split > .01 && k[3] < .5) { float c = textureGrad(uMatB, vec3(vT.xz * .11, 3.), dx.xz * .11, dy.xz * .11).w; float g = c * c * smoothstep(.53 - .10 * uMisc.x, .64, m0.r) * bw.y * step(.2, n.y); s.alb *= 1. - g * .8; s.emi += molten(g * .75) * uHot.w * split * pulse; }
   float gl = k[4] + k[5]; if (gl > 0.) {   // Crystal and void glass: light held under the surface
     s.alb *= mix(1., .34, k[4]);
     vec3 rd = refract(-v, s.n, .66); vec2 q = vT.xz + rd.xz / (abs(rd.y) + .3) * 1.7; vec4 in1 = texture(uNoise, q * .045 + uCam.w * .004), in2 = texture(uNoise, q * .16 - uCam.w * .006);
@@ -167,7 +167,7 @@ void main() {
   if (heat > .004) {   // Scorch first, then crust splitting over molten ground
     float cr = textureGrad(uMatB, vec3(vT.xz * .16 + vT.y * .05, 3.), dx.xz * .16, dy.xz * .16).w, x = heat * heat, pool = sat(heat * 1.1 - .62 + (.62 - ao) * .5 + (m1.r - .5) * 2.2 + (texture(uNoise, vT.xz * .21 + vT.y * .1).b - .6) * .8); s.alb *= mix(1., .16, smoothstep(.0, .30, heat)); s.rough = mix(s.rough, .5, heat);
     s.emi += (molten(sat(cr * (.2 + x * .7))) * .7 + molten(sat(pool * (1.2 - .5 * h))) * .50) * smoothstep(.03, .5, heat); }
-  s.emi += uHot.rgb * uMisc.x * pow(sat(m1.b * 1.6 - .55), 4.) * 2.; s.rough = clamp(s.rough, .06, 1.);
+  s.rough = clamp(s.rough, .06, 1.);
   oCol = vec4(fogged(shade(s), vP), 1.);
 }
 )";

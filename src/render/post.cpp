@@ -54,7 +54,7 @@ uniform sampler2D uAux0, uAux1; uniform vec4 uLift, uGain, uFx, uShaft, uFx2;
 vec3 filmic(vec3 x) {   // Hill ACES fit, eased so saturated emissives keep their hue
   const mat3 A = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777), B = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602);
   vec3 v = A * x; v = (v * (v + .0245786) - .000090537) / (v * (.983729 * v + .4329510) + .238081); v = clamp(B * v, 0., 1.);
-  float l = max(x.r, max(x.g, x.b)); vec3 hue = x / max(l, 1e-4) * (1. - exp(-l * 1.35)); return mix(v, hue, .28);
+  float l = max(x.r, max(x.g, x.b)); vec3 hue = x / max(l, 1e-4) * (1. - exp(-l * 1.35)); return mix(v, hue, .46);
 }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 void main() {
@@ -69,7 +69,7 @@ void main() {
   c += uShaft.rgb * texture(uAux1, uv).r * uShaft.w;
 #endif
   c *= uGain.w * (1. + uFx.x * 1.6); c = filmic(c * 1.05); c = c * uGain.rgb + uLift.rgb * (1. - c);
-  float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uFx2.x * (1. - .92 * uFx.z)); c = mix(vec3(.42), c, uFx2.y + .10 * uFx.z);
+  float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uFx2.x * (1. - .92 * uFx.z)); c = max(mix(vec3(.18), c, uFx2.y + .10 * uFx.z), 0.);
   c *= 1. - .34 * smoothstep(.16, .62, r2) - .25 * uFx.z * smoothstep(.05, .5, r2) - uFx.w * .28 * smoothstep(.05, .5, r2);
   float edge = smoothstep(.10, .55, r2 + .02 * sin(uFx2.z * 9.)); c = mix(c, vec3(.55, .02, .015) * (.35 + c), edge * uFx.y * .85);
   c = mix(c, vec3(1., .985, .95), sat01(uFx.x * uFx.x * .85));

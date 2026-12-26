@@ -66,7 +66,7 @@ void Actors::update(const FrameInput& f, const Frustum& view, float reach) {
       const ActorView& a = f.actors[size_t(items[k][i].actor)]; const Model& m = models_[k]; float* row = &data_[size_t(rows_ * ROW * 4)]; u32 id = a.id == ID_NONE ? 5000u + u32(a.pos.x * 4 + 400) : a.id; State& s = state(id, a.model, a.animTime); s.seen = f.time; pose(a, m, s, f.dt, row);
       float* q = row + PARAM * 4; Vec3 team = a.team == BLUE ? Vec3{.10f, .48f, 1.f} : a.team == RED ? Vec3{1.f, .20f, .05f} : a.model == MDL_TITAN ? Vec3{1.f, .45f, .1f} : Vec3{.35f, 1.f, .5f};
       float dissolve = 0; if (a.flags & AF_DEAD) dissolve = a.model < NUM_HERO_KITS ? smoothstep(1.1f, 2.7f, a.animTime) : a.model == MDL_TITAN ? smoothstep(2.f, 3.9f, a.animTime) : smoothstep(.35f, 1.15f, a.animTime);
-      const float P[16] = {team.x, team.y, team.z, a.hitFlash, a.flags & AF_STUNNED ? 1.f : 0.f, a.flags & AF_BURNING ? 1.f : 0.f, a.flags & AF_PARRY ? 1.f : 0.f, dissolve, a.pos.x, a.pos.y, a.pos.z, a.flags & AF_ENEMY ? 0.f : 1.f, a.height, float(hash32(id) & 255) / 255.f, a.flags & AF_INVULNERABLE ? 1.f : 0.f, a.flags & AF_LOCAL ? .35f : a.model < NUM_HERO_KITS ? 1.f : a.model <= MDL_MINION_SIEGE ? .75f : .25f};
+      const float P[16] = {team.x, team.y, team.z, a.hitFlash, a.flags & AF_STUNNED ? 1.f : 0.f, a.flags & AF_BURNING ? 1.f : 0.f, a.flags & AF_PARRY ? 1.f : 0.f, dissolve, a.pos.x, a.pos.y, a.pos.z, a.flags & AF_ENEMY ? 0.f : 1.f, a.height, float(hash32(id) & 255) / 255.f, a.flags & AF_INVULNERABLE ? 1.f : 0.f, a.flags & AF_LOCAL ? .5f : a.model < NUM_HERO_KITS ? 1.f : a.model <= MDL_MINION_SIEGE ? .75f : .25f};
       std::copy(P, P + 16, q); rows_++; if (items[k][i].ghost) { g.ghost++; ghosts_++; } else g.solid++;
     }
   }
@@ -115,7 +115,8 @@ void main() {
   if (vFx.z > .5) s.emi += vec3(.55, .95, 1.6) * (fr * 2.6 + .25 + .8 * smoothstep(.06, .0, abs(fract(vP.y * .8 - t * 1.6) - .5) - .02));
   if (vMisc.z > .5) s.emi += mix(vTeam.rgb, vec3(1.), .35) * fr * (.65 + .25 * sin(t * 2.2 + vP.y * 1.5));
   s.emi += vTeam.rgb * fr * up * vMisc.w * 1.15;
-  vec3 c = shade(s); c = mix(c, vec3(1.9, 1.75, 1.6) * (.45 + .75 * fr + .35 * lum(c)), sat(vTeam.w) * .72);
+  // Characters carry a soft camera-side fill so dark heroes stay legible in any epoch.
+  vec3 c = shade(s) + (s.alb * .8 + .03) * (uAmbHz.rgb + uAmbUp.rgb) * (.18 + .42 * nv) * s.ao * (uDetail > .5 ? .35 : 1.); c = mix(c, vec3(1.9, 1.75, 1.6) * (.45 + .75 * fr + .35 * lum(c)), sat(vTeam.w) * .72);
   if (vFx.w > .01) { float e = smoothstep(.12, .0, cut - vFx.w * 1.15 - (1. - y) * vFx.w * .2); c += vTeam.rgb * e * 7.; }
   oCol = vec4(fogged(c, vP), 1.);
 }
