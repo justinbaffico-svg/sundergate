@@ -97,10 +97,13 @@ try {
     key("KeyW");
     key("Escape");
     frame();
+    document.querySelector("#btn-pause-settings").click();
+    document.querySelector("#modal-settings [data-close-modal]").click();
+    const returned = document.querySelector("#modal-pause").classList.contains("is-open");
     document.querySelector("#btn-pause-resume").click();
-    return { forward, turned: turn > 0, buttons, blurred, resumed: frame().slice(0, 5) };
+    return { forward, turned: turn > 0, buttons, blurred, returned, resumed: frame().slice(0, 5) };
   });
-  assert.deepEqual(controls, { forward: 1, turned: true, buttons: 2, blurred: [0,0,0,0,0], resumed: [0,0,0,0,0] });
+  assert.deepEqual(controls, { forward: 1, turned: true, buttons: 2, blurred: [0,0,0,0,0], returned: true, resumed: [0,0,0,0,0] });
   console.log("Control checks passed");
 } finally {
   await browser.close();
