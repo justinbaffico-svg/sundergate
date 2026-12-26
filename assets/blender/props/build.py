@@ -64,7 +64,7 @@ def circ(a):
 def ring(p,r,w,m,n=20,arc=tau,start=0):
     for i in range(n):
         a=start+arc*(i+.5)/n
-        block(V(p)+Q(X,a)@Y*r,(w,r*.0+w,r*tan(arc/n/2)*1.02),m,4,Q(X,a),.12)
+        block(V(p)+Q(X,a)@Y*r,(w,w,r*tan(arc/n/2)*1.02),m,4,Q(X,a),.12)
 def rune(p,r,m=light):
     for s in [-1,1]:
         for t in [-1,1]:
@@ -95,6 +95,10 @@ def minion(kind):
         block((.61,.68,0),(.29,.24,.34),stone)
         disk((.89,.7,0),.17,.04,dark)
         disk((.94,.7,0),.104,.02,eye)
+        for s in [-1,1]:
+            rod((-.65,.74,.24*s),(-.95,.93,.24*s),.085,dark,8)
+            rod((-.89,.89,.24*s),(-.98,.95,.24*s),.093,gold,8)
+        rune((-.863,.767,0),.139)
         joint('gun',(-.38,1,0))
         barrel((-.46,.99,0),(.44,1.61,0),.35,slate)
         for s in [-1,1]:
@@ -116,6 +120,7 @@ def minion(kind):
             block((.05,.704,.404*s),(.14,.049,.15),gold)
             gem((.1,.295,.45*s),(.047,.093,.047),light)
         joint()
+        rune((-.246,.564,0),.156,gold)
         disk((.285,.78,0),.1,.032,gold)
         disk((.323,.78,0),.065,.019,eye)
         joint('muzzle',(.35,.78,0))
@@ -127,6 +132,11 @@ def minion(kind):
     block((.27,.955,0),(.018,.022,.13),eye,4)
     block((0,1.072,0),(.26,.064,.272),gold)
     block((-.046,1.16,0),(.195,.09,.056),team,6,Q(Z,-.26),.22,.63)
+    for s in [-1,1]:
+        for i in range(3):
+            disk((.468,.56+.213*cos(i*1.12+.36),.41+s*.213*sin(i*1.12+.36)),.021,.014,trim,6)
+    block((-.252,.621,0),(.032,.157,.173),team,4)
+    rune((-.293,.625,0),.119,trim)
     rune((.296,.64,0),.104)
     for s in [-1,1]:
         joint('leg'+str(s),(0,.41,.152*s),side=s)
@@ -157,6 +167,11 @@ def turret():
     block((-.06,.708,0),(.246,.194,.22),red,6)
     for s in [-1,1]:
         barrel((-.34,.806,.24*s),(.422,.806,.24*s),.14,team)
+    for i in range(3):
+        block((-.308,.653+i*.063,0),(.017,.017,.104),dark,4)
+    for s in [-1,1]:
+        for i in range(3):
+            rod((.092+i*.049,.806,.24*s),(.122+i*.049,.806,.24*s),.128,trim,12)
     disk((.22,.685,0),.119,.06,dark)
     disk((.288,.685,0),.076,.016,eye)
     rod((-.21,.8,0),(-.33,1.149,0),.014,gold)
@@ -182,6 +197,11 @@ def tower(inner):
         (4.36,.26,1.09,1.24,stone),(4.69,.09,1.36,1,dark),(4.83,.071,1.36,1,gold),
         (5.02,.14,1.06,.68,slate),(5.18,.037,.68,1,light)]:
         block((0,y,0),(r*w,h,r*w),c,12,t=t)
+    if inner:
+        for s in [-1,1]:
+            rod((0,4.5,1.37*s),(0,6.93,2.05*s),.241,slate,6,.63)
+            gem((0,6.95,2.05*s),(.213,.759,.213),gold,5)
+            gem((0,7.21,2.05*s),(.109,.705,.109),light,5)
     for i in range(8 if inner else 6):
         a=tau*i/(8 if inner else 6)
         v=circ(a)*w
@@ -189,6 +209,7 @@ def tower(inner):
         for y,h,r,d,c in [(1.1,.77,1.34,.28,stone),(1.83,.098,1.29,.29,gold),(2.87,1.01,1.06,.155,gold),(4.28,.47,1.12,.245,dark)]:
             block(v*r+Y*y,(d,h,d*1.18),c,4,q@Q(Z,.201),.15,.74)
         if i%2==0:
+            gem(v*1.28+Y*2.57,(.09,.42,.105),light,4,q@Q(Z,.201))
             rod(v*1.14+Y*4.58,v*1.63+Y*5.82,.213,gold,6,.71)
             rod(v*1.63+Y*5.75,v*.836+Y*6.85,.164,trim,6,.062)
             gem(v*1.66+Y*5.76,(.154,.282,.154),team)
@@ -211,7 +232,10 @@ def gate():
     p=Y*5
     for x,r,w,m in [(0,4.01,.46,stone),(.39,4.21,.149,gold),(.42,3.66,.17,dark),(.49,3.49,.08,light),(-.42,3.67,.14,gold)]:
         ring(p+X*x,r,w,m,32)
-    disk(p,3.51,.067,team,40)
+    disk(p,3.51,.067,(.16,.32,.49,.29,.23,.21,1),40)
+    for i in (1,3,4):
+        ring(p-X*.14,i*.717,.055,gold if i==3 else light,24)
+    rune((-.32,5,0),1.83,light)
     for i in range(1,5):
         ring(p+X*.106,i*.717,.026 if i<4 else .081,light,24)
     rune((.25,5,0),2,light)
@@ -242,13 +266,14 @@ def titan():
     gem((1.49,4.56,0),(.561,1.55,1.21),fire,7)
     gem((2,4.81,0),(.21,.81,.48),eye)
     for s in [-1,1]:
+        joint()
         for i in range(4):
             rod((.681,3.53+i*.586,s*1.28),(1.89,3.05+i*.667,s*(.18+i*.153)),.373,slate,5,.43)
         for i in range(6):
             gem((-1.72+i*.52,5.78,s*1.51),(.63,rng.uniform(1.14,2.4),.621),coal if i%2 else slate,5,Q(X,s*.353)@Q(Z,.65))
         joint('leg'+str(s),(0,2.96,s*.91),side=s)
         rod((0,3.14,s*.91),(.41,1.55,s*1.15),.77,coal)
-        rod((.41,1.74,s*1.15),(-.1,.33,s*1.29),.62,fire)
+        rod((.41,1.74,s*1.15),(-.1,.33,s*1.29),.513,fire)
         block((.12,1.05,s*1.21),(.77,.69,.76),slate,7,b=.31,t=.78)
         block((.35,.394,s*1.29),(.96,.394,.78),coal)
         for j in range(3):
@@ -257,6 +282,7 @@ def titan():
         k=1 if s==1 else .675
         rod((.1,5.65,s*2.16),(.16,3.83,s*3.09),.94,coal,7,.702)
         block((0,5.62,s*2.48),(1.31,1.067,1.171),slate,7,Q(X,s*.31),.331)
+        gem((1.24,5.65,s*2.57),(.164,.57,.349),team,5)
         for j in range(4):
             gem((-.68+j*.46,6.29,s*2.69),(.444,rng.uniform(.8,1.47),.441),coal,5,Q(X,s*.61)@Q(Z,.392))
         rod((.16,4.12,s*3.09),(1.27,2.09,s*3.18),.843*k,fire)
@@ -267,11 +293,16 @@ def titan():
             block((1.97,1.82,s*3.23+(j-1.5)*.531*k),(.716*k,.748*k,.248*k),slate,5,Q(Z,.21),.223)
         block((1.88,2.21,s*(3.23-k)),(.66*k,.343*k,.42*k),coal,6,Q(Z,-.4))
     joint()
+    # Layered basalt scutes shield the exposed spine below the sanctuary.
+    for i in range(5):
+        for s in [-1,1]:
+            block((-1.18-.13*i,3.04+.618*i,s*(.54+.062*i)),(.49,.471,.792),slate if i%2 else coal,5,Q(X,s*.38)@Q(Z,.39),.23,.84)
+        gem((-1.69-.114*i,3.15+i*.59,0),(.141,.338,.147),fire,5)
     block((1.56,5.98,0),(.88,.75,.92),coal,7,b=.3)
     block((2.139,5.55,0),(.43,.293,.682),slate,6)
     for s in [-1,1]:
-        block((2.391,6.02,s*.367),(.093,.088,.286),eye,4,Q(X,s*.335))
-        block((2.26,6.32,s*.418),(.28,.176,.554),slate,5,Q(X,s*.335))
+        block((2.501,6.041,s*.367),(.113,.104,.29),eye,4,Q(X,s*.335))
+        block((2.265,6.391,s*.418),(.28,.176,.554),slate,5,Q(X,s*.335))
         rod((1.43,6.11,s*.61),(1.01,7.39,s*1.32),.301,stone,6,.055)
         for i in range(3):
             gem((2.54,5.78,s*(.141+i*.16)),(.082,.176,.061),bone,4)
@@ -379,10 +410,18 @@ def pose(name,clip,key,s,t,h):
     if clip=='stun' and root: y=.256*wave; a=-.07*pulse
     if clip=='death' and root: a=1.52*t*t; v.y=h*(.093*pulse-.29*t*t)
     if clip=='cast_1':
-        up=min(1,t*2.5)*max(0,min(1,(.682-t)*5))
-        down=max(0,1-abs(t-.708)*3.42)
-        if arm: a=2.36*up+.29*down
-        if root: a=.09*up-.44*down; v.y=-1.36*down
+        up=min(1,t*2.5)*max(0,min(1,(.66666-t)*5))
+        down=max(0,min(1,(t-.50)*6,(1-t)*4))
+        lean=.09*up-.46*down
+        offset=Y*(-.28*down)
+        # Keep the feet fixed as the torso pitches forward.
+        if leg:
+            a=-lean
+            v=Q(Z,-lean)@(p-offset)
+        if arm:
+            a=2.36*up+.53*down
+            v.y-=(.073 if s==1 else .452)*down
+        if root: a=lean; v=offset
     if clip=='jump':
         if root: v.y=-7*(1-t)**2+.26*sin(pi*t); a=-.21*pulse
         if arm: a=(1-t)*(1.61+s*.42*wave)
