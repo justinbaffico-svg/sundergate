@@ -290,7 +290,7 @@ InputCmd botThink(const MatchState& s, const World& w, int hero, int difficulty,
       if (ally.isBot || ally.team != team || !ally.alive || distXZ(ally.mv.pos, me.mv.pos) > 24) continue;
       skill.castGap *= .8f;
       skill.thinkEvery *= .8f;
-      skill.uptime = std::min(1.f, skill.uptime + .14f);
+      skill.uptime = std::min(1.f, skill.uptime + (difficulty == DF_VETERAN ? .12f : .14f));
       break;
     }
   }
