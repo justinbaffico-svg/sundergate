@@ -5,16 +5,16 @@
 namespace sg {
 const Pal kPal[NUM_HERO_KITS + 1] = {  // hot, mid, dark, light
   {{1.f, .42f, .07f}, {.95f, .10f, .005f}, {.075f, .065f, .06f}, {1.f, .42f, .12f}},     // Brakka: molten orange in charcoal
-  {{.62f, .28f, 1.f}, {.22f, .02f, .62f}, {.018f, .010f, .032f}, {.50f, .20f, 1.f}},     // Nyx: violet on ink
-  {{1.f, .74f, .24f}, {1.f, .24f, .02f}, {.07f, .06f, .055f}, {1.f, .62f, .22f}},        // Cinder-9: white-hot yellow
-  {{.30f, .86f, 1.f}, {.03f, .28f, .85f}, {.10f, .13f, .20f}, {.35f, .85f, 1.f}},        // Odessa: cyan verdict (brass accents)
-  {{.72f, 1.f, .22f}, {.13f, .55f, .05f}, {.14f, .10f, .05f}, {.62f, 1.f, .30f}},        // Thorne: gold-green
-  {{.62f, .93f, 1.f}, {.05f, .48f, .95f}, {.09f, .12f, .14f}, {.50f, .85f, 1.f}},        // Volta: electric white-blue
-  {{.30f, 1.f, .58f}, {.02f, .42f, .28f}, {.03f, .08f, .075f}, {.25f, 1.f, .60f}},       // Grimshaw: sea-green ghostfire
-  {{.34f, .62f, 1.f}, {.80f, .02f, .035f}, {.12f, .02f, .03f}, {.40f, .60f, 1.f}},       // Kitsura: foxfire blue over crimson
-  {{1.f, .72f, .06f}, {1.f, .26f, .02f}, {.10f, .09f, .08f}, {1.f, .70f, .25f}},         // Pip: hazard yellow (mint accents)
-  {{1.f, .24f, .80f}, {.42f, .02f, .55f}, {.02f, .01f, .028f}, {1.f, .30f, .85f}},       // Seraph: event-horizon magenta (gold accents)
-  {{1.f, .60f, .20f}, {1.f, .17f, .02f}, {.09f, .08f, .075f}, {1.f, .55f, .22f}}};
+  {{.40f, .09f, 1.f}, {.16f, .01f, .60f}, {.018f, .010f, .032f}, {.50f, .20f, 1.f}},     // Nyx: violet on ink
+  {{1.f, .56f, .11f}, {1.f, .15f, .008f}, {.07f, .06f, .055f}, {1.f, .55f, .18f}},        // Cinder-9: white-hot yellow
+  {{.13f, .72f, 1.f}, {.02f, .22f, .85f}, {.10f, .13f, .20f}, {.35f, .85f, 1.f}},        // Odessa: cyan verdict (brass accents)
+  {{.58f, 1.f, .10f}, {.10f, .50f, .03f}, {.14f, .10f, .05f}, {.62f, 1.f, .30f}},        // Thorne: gold-green
+  {{.38f, .82f, 1.f}, {.03f, .38f, .95f}, {.09f, .12f, .14f}, {.50f, .85f, 1.f}},        // Volta: electric white-blue
+  {{.10f, 1.f, .46f}, {.01f, .38f, .24f}, {.03f, .08f, .075f}, {.25f, 1.f, .60f}},       // Grimshaw: sea-green ghostfire
+  {{.07f, .27f, 1.f}, {.80f, .015f, .03f}, {.12f, .02f, .03f}, {.40f, .60f, 1.f}},       // Kitsura: foxfire blue over crimson
+  {{1.f, .62f, .05f}, {1.f, .19f, .01f}, {.10f, .09f, .08f}, {1.f, .70f, .25f}},         // Pip: hazard yellow (mint accents)
+  {{1.f, .09f, .62f}, {.36f, .01f, .55f}, {.02f, .01f, .028f}, {1.f, .30f, .85f}},       // Seraph: event-horizon magenta (gold accents)
+  {{1.f, .50f, .13f}, {1.f, .13f, .012f}, {.09f, .08f, .075f}, {1.f, .55f, .22f}}};
 const Vec3 kTeamCol[3] = {{.06f, .55f, 1.f}, {1.f, .20f, .04f}, {.75f, 1.f, .35f}};
 
 // ---------------------------------------------------------------- setup
@@ -48,7 +48,7 @@ void VfxImpl::sprite(const P& p) {  // body glow that follows something: rebuilt
 // ---------------------------------------------------------------- timed pools
 template <class A> static A& push(std::vector<A>& v) { if (v.size() >= v.capacity()) { v[0] = v.back(); v.pop_back(); } v.emplace_back(); return v.back(); }
 Decal& VfxImpl::decal(u8 shape, Vec3 pos, float radius, float life, Vec3 c0, Vec3 c1, float inten, float delay) {
-  Decal& d = push(decals); d.shape = shape; d.pos = pos; d.hx = d.hz = radius; d.life = life; d.c0 = c0; d.c1 = c1; d.inten = inten; d.t0 = T + delay; d.seed = rng.f(); d.yaw = rng.range(0, TAU); d.down = clamp(radius * .55f, 1.2f, 4.f); d.up = 1.1f; return d;
+  Decal& d = push(decals); d.shape = shape; d.pos = pos; d.hx = d.hz = radius; d.life = life; d.c0 = c0; d.c1 = c1; d.inten = inten; d.t0 = T + delay; d.seed = rng.f(); d.yaw = rng.range(0, TAU); d.down = clamp(radius * .55f, 1.2f, 4.f); return d;
 }
 void VfxImpl::decalFrame(const Decal& d, float a, float time) {
   if (decalNow.size() >= decalNow.capacity()) return; DecalInst i; i.pos = d.pos; i.yaw = d.yaw; i.hx = d.hx; i.hz = d.hz; i.up = d.up; i.down = d.down > 0 ? d.down : clamp(d.hx * .55f, 1.2f, 4.f);
@@ -64,7 +64,7 @@ TimedMesh& VfxImpl::mesh(u8 id, bool gh, u8 style, Vec3 pos, float life, float d
 void VfxImpl::distort(Vec3 pos, float radius, float life, float strength, float delay) { if (q == Q_LOW) return; Distort& d = push(distorts); d = {pos, radius, T + delay, life, strength, 0}; }
 void VfxImpl::addShake(Vec3 pos, float amp, float life, float radius) { Shake& s = push(shakes); s = {pos, amp, T, life, radius}; }
 void VfxImpl::addLight(Vec3 pos, Vec3 col, float radius, float inten, float life, float delay) { TimedLight& l = push(tlights); l = {pos, col, radius, inten, T + delay, life}; }
-void VfxImpl::frameLight(Vec3 pos, Vec3 col, float radius, float inten) { if (lights.size() < lights.capacity()) lights.push_back({pos, radius, col, inten}); }
+void VfxImpl::frameLight(Vec3 pos, Vec3 col, float radius, float inten) { if (lights.size() < lights.capacity()) lights.push_back({pos, radius, col, inten * .7f}); }
 Runner& VfxImpl::runner(u8 kit, u8 slot, u8 team, Vec3 pos, Vec3 dir, float speed, float dist, float step, float delay) { Runner* b = &runners[0]; for (Runner& r : runners) if (!r.live) { b = &r; break; } *b = {}; b->live = 1; b->kit = kit; b->slot = slot; b->team = team; b->pos = pos; b->dir = flatDir(dir); b->speed = speed; b->max = dist; b->step = step; b->t0 = T + delay; b->lastY = pos.y; return *b; }
 void VfxImpl::meshFrame(u8 id, bool gh, u8 style, Vec3 pos, Quat rot, Vec3 s, Vec3 col, float alpha, Vec3 emi, float inten, float power, float age, float seed) {
   auto& v = gh ? ghost[id] : solid[id]; if (v.size() >= v.capacity()) return; v.emplace_back(); MeshInst& i = v.back(); Mat4 m = trs(pos, rot, s); for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) i.m[r * 4 + c] = m.at(c, r);
@@ -89,7 +89,7 @@ void VfxImpl::pathVerts(const Vec3* p, const float* w, const float* al, int n, u
   for (int i = 0; i < n; i++) { Vec3 t = p[std::min(n - 1, i + 1)] - p[std::max(0, i - 1)]; Vec3 d = normalize(cross(t, p[i] - cam.pos), {0, 1, 0}); if (i) u += distance(p[i], p[i - 1]) * uScale; r.u = u; r.c0[3] = u8(saturate(al ? al[i] : 1.f) * 255); r.p = p[i] - d * w[i]; r.v = -1; s.add(r); r.p = p[i] + d * w[i]; r.v = 1; s.add(r); }
 }
 void VfxImpl::beamVerts(Vec3 a, Vec3 b, float w0, float w1, u8 style, Vec3 c0, Vec3 c1, float inten, float age, float seed, float alpha) {
-  Vec3 p[6]; float w[6], al[6]; for (int i = 0; i < 6; i++) { static const float k[6] = {0, .04f, .3f, .7f, .96f, 1}; p[i] = lerp(a, b, k[i]); w[i] = lerp(w0, w1, k[i]); al[i] = (i == 0 || i == 5) && style != RS_LASER && style != RS_CHAIN ? 0 : alpha; } pathVerts(p, w, al, 6, style, c0, c1, inten, age, seed, 1);
+  Vec3 p[6]; float w[6], al[6]; for (int i = 0; i < 6; i++) { static const float k[6] = {0, .04f, .3f, .7f, .96f, 1}, ks[6] = {0, .18f, .38f, .60f, .82f, 1}, kw[6] = {.10f, .70f, 1.f, .94f, .58f, .06f}, ka[6] = {0, .9f, 1.f, 1.f, .65f, 0}; bool soft = style != RS_LASER && style != RS_CHAIN && style != RS_VINE; float u = soft ? ks[i] : k[i]; p[i] = lerp(a, b, u); w[i] = lerp(w0, w1, u) * (soft ? kw[i] : 1.f); al[i] = alpha * (soft ? ka[i] : 1.f); } pathVerts(p, w, al, 6, style, c0, c1, inten, age, seed, 1);
 }
 void VfxImpl::boltVerts(Vec3 a, Vec3 b, float w, Vec3 c0, Vec3 c1, float inten, float age, float seed, float jag, int depth) {
   constexpr int M = 18; Vec3 p[M]; float ws[M]; float len = distance(a, b); int n = clamp(int(len * 1.5f) + 4, 5, M); u32 k = u32(seed * 9999) * 7919u + u32(T * 17) * 104729u; Vec3 d = normalize(b - a), u = normalize(cross(d, std::fabs(d.y) > .9f ? Vec3{1, 0, 0} : Vec3{0, 1, 0})), v = cross(d, u);

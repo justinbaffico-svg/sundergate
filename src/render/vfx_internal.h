@@ -45,11 +45,11 @@ enum Edge : u8 { E_NONE, E_ALLY, E_ENEMY };
 struct DecalInst { Vec3 pos; float yaw; float hx, hz, up, down; float c0[4]; float c1[4]; float prm[4]; float ex[4]; };  // c0.w intensity, c1.w opacity; prm = shape, age01, progress, seed; ex = edge, time
 struct Decal {
   u8 shape = DS_SHOCK, edge = E_NONE; Vec3 pos; float yaw = 0, hx = 1, hz = 1; Vec3 c0{1, 1, 1}, c1{1, 1, 1};
-  float inten = 1, alpha = 1, progress = 0, seed = 0, t0 = 0, life = 1, up = 1.1f, down = 0; bool fade = true;
+  float inten = 1, alpha = 1, progress = 0, seed = 0, t0 = 0, life = 1, up = .6f, down = 0; bool fade = true;
 };
 
 // ---------- Ribbons ----------
-enum RibbonStyle : u8 { RS_ENERGY, RS_BOLT, RS_SLASH, RS_SMOKE, RS_LASER, RS_CHAIN, RS_VINE, RS_DARK, RS_CURTAIN, RS_FLAME };
+enum RibbonStyle : u8 { RS_ENERGY, RS_BOLT, RS_SLASH, RS_SMOKE, RS_LASER, RS_CHAIN, RS_VINE, RS_DARK, RS_CURTAIN, RS_FLAME, RS_CUT };
 struct RibbonVert { Vec3 p; float u, v; u8 c0[4]; u8 c1[4]; float age, style, seed, inten; };
 static_assert(sizeof(RibbonVert) == 44);
 enum StreakType : u8 { SK_BEAM, SK_BOLT, SK_ARC, SK_RISE };

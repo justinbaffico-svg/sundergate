@@ -112,8 +112,8 @@ void ability(int kit, int slot, Vec3 o, float t0) { // what the gameplay lane is
 
 void setup() {
   later.clear(); each = nullptr; L.world.init(1); L.world.events().clear(); L.vfx.reset(); L.cur = MatchState{}; L.cur.phase = PH_PLAYING; L.cur.tick = 100; L.cur.epoch = u8(L.p.epoch); L.ev.clear(); L.tk = 0; L.t = 0; L.acc = 0; L.serial = 1; L.groundDirty = true; L.rng = Rng(5); Params& p = L.p;
-  int kit = p.kit < 0 ? 0 : p.kit; setHero(0, kit, {-6, 0, 0}, 0); setHero(5, (kit + 3) % 10, {4.5f, 0, -.4f}, PI); setHero(6, (kit + 5) % 10, {7.5f, 0, 3.4f}, PI); setHero(7, (kit + 8) % 10, {9, 0, -4}, PI); setHero(1, (kit + 1) % 10, {-8.5f, 0, 3.6f}, 0);
-  L.camPos = {-14, 5.6f, 6.2f}; L.camAt = {2.5f, .6f, -.4f};
+  int kit = p.kit < 0 ? 0 : p.kit; setHero(0, kit, {-6, 0, 0}, 0); setHero(5, (kit + 3) % 10, {4.5f, 0, -.4f}, PI); setHero(6, (kit + 5) % 10, {7.5f, 0, 3.4f}, PI); setHero(7, (kit + 8) % 10, {9, 0, -4}, PI); setHero(1, (kit + 1) % 10, {-7.f, 0, -5.f}, 0);
+  L.camPos = {-10.5f, 4.4f, 5.4f}; L.camAt = {1.2f, .5f, -.6f};
   if (p.boom > 0) { L.camPos = {-6 - p.boom * 2.2f, 3 + p.boom * .8f, 4 + p.boom * .9f}; L.camAt = {2, p.boom * .45f, 0}; at(.02f, [=] { boom(kit == 0 && p.kit < 0 ? KIT_NONE : kit, p.slot, {2, 0, 0}, p.boom, p.boom * .8f); }); if (p.boom >= 5) L.cur.heroes[0].mv.pos.x -= 6; }
   else if (p.ev >= 0) at(.05f, [=] { int d = p.ev == EV_STRUCTURE_DOWN ? 203 : p.ev == EV_DEATH ? 5 : 0; Vec3 q = p.ev == EV_DEATH ? L.cur.heroes[5].mv.pos : p.ev == EV_STRUCTURE_DOWN || p.ev >= EV_TITAN_SPAWN ? Vec3{8, 0, 0} : L.cur.heroes[0].mv.pos; emit(u8(p.ev), KIT_NONE, 0, q, {1, 0, 0}, 6, {}, 0, EntityId(d)); });
   else if (p.misc >= 0) { for (int i = 0; i < 4; i++) at(.1f + .5f * float(i), [=] { float g = p.misc == MP_SIEGE_SHELL || p.misc == MP_TITAN_ROCK ? 14.f : 0.f; shoot(KIT_NONE, p.misc, 0, {-6, 2.5f, float(i) - 1.5f}, {17, g > 0 ? 6.f : -1.5f, 0}, g, 2, p.misc == MP_TITAN_ROCK ? 1.1f : .3f, p.misc == MP_TITAN_ROCK ? 2.f : 0.f); }); }
