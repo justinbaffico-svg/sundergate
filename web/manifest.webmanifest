@@ -1,0 +1,18 @@
+{
+  "name": "Sundergate",
+  "short_name": "Sundergate",
+  "description": "5v5 third-person one-lane hero brawler over a destructible floating bridge.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#080a0f",
+  "theme_color": "#080a0f",
+  "categories": ["games", "action"],
+  "icons": [
+    { "src": "./icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141925"/>
+      <stop offset="100%" stop-color="#07090e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f2d68f"/>
+      <stop offset="55%" stop-color="#cda655"/>
+      <stop offset="100%" stop-color="#8b6928"/>
+    </linearGradient>
+    <linearGradient id="rift" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#46c4ff"/>
+      <stop offset="50%" stop-color="#f0d48d"/>
+      <stop offset="100%" stop-color="#ff5b3c"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Subtle heraldic frame -->
+  <polygon points="74,40 438,40 472,74 472,438 438,472 74,472 40,438 40,74" fill="none" stroke="url(#gold)" stroke-width="6" stroke-opacity="0.45"/>
+  <!-- Outer hexagonal gate crest -->
+  <polygon points="256,66 420,160 420,352 256,446 92,352 92,160" fill="#0d111a" stroke="url(#gold)" stroke-width="18" stroke-linejoin="miter"/>
+  <!-- Inner monoliths flanking the rift -->
+  <polygon points="154,196 232,148 232,364 154,316" fill="#182334" stroke="#46c4ff" stroke-width="8"/>
+  <polygon points="358,196 280,148 280,364 358,316" fill="#2a1714" stroke="#ff5b3c" stroke-width="8"/>
+  <!-- Central Sundering rift lance -->
+  <polygon points="256,98 274,256 256,414 238,256" fill="url(#gold)"/>
+  <!-- Horizontal bridge deck cracked across the center -->
+  <rect x="116" y="244" width="110" height="24" fill="url(#gold)"/>
+  <rect x="286" y="244" width="110" height="24" fill="url(#gold)"/>
+  <line x1="112" y1="256" x2="400" y2="256" stroke="url(#rift)" stroke-width="6" stroke-opacity="0.85"/>
+</svg>
