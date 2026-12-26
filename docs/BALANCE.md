@@ -1,6 +1,8 @@
 # Sundergate balance handoff
 
-Branch `t3/sundergate-balance-tuning` at `454eea00fb255a500aa745bd1ad72df9d868abd3`. No merge or push.
+Results of the balance pass, plus two later changes: towers became solid, and Warlord and Nightmare aim was softened (floor 0.44 and 0.80, initial error 5.9 and 5.8 degrees) because perfect hitscan aim let Odessa win 78% of Nightmare mirrors.
+
+Latest scripted-player check, 300 matches each, team wins: Recruit 69%, Veteran 54%, Warlord 40%, Nightmare 24%.
 
 ## Reproduction
 

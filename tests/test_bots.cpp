@@ -84,7 +84,7 @@ TEST(bots_lead_a_runner) {
     for (int i = 0; i < 4; i++) meet = t.mv.pos + t.mv.vel * (h.windup + distXZ(meet, eye) / h.speed);
     Vec3 d = g.in[0].aim - eye; float along = distXZ(meet, eye); Vec3 at = eye + d * (along / std::max(.1f, std::sqrt(d.x * d.x + d.z * d.z))); sum += distXZ(at, meet); n++;
   }
-  CHECK(sum / n < 1.1f);
+  CHECK(sum / n < 1.3f);  // Nightmare aim is deliberately not pixel-perfect, or hitscan heroes dominate it
   CHECK(sum / n < 6.f * 14 / 23 * .5f);   // and clearly better than not leading at all
 }
 TEST(bots_reactions_scale_with_difficulty) {

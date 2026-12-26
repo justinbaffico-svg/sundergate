@@ -12,19 +12,21 @@ All names, heroes, looks and text are original. Do not copy characters, names, a
 3. **Rebirth.** Destruction is answered by spectacular reconstruction: rubble flies back out of the abyss.
 4. **Reads at a glance.** Blue = Azure Pact (cyan-blue rim), Red = Ember Host (orange-red rim). VFX for enemy danger zones are always red-edged; ally zones are cyan-edged.
 
+Current tuned numbers live in the code and in [BALANCE.md](BALANCE.md); the values below are the intent.
+
 ## Match flow (10 to 20 minutes, hard cap 20:00)
 Lane runs along X. Blue Gate at x = -72, Red Gate at x = +72. Blue pushes +X.
 Per team: Outer Tower at |x| = 26, Inner Tower at |x| = 48, Gate (core) at |x| = 72, spawn platform at |x| = 80.
 An Inner Tower is invulnerable until its Outer falls; the Gate is invulnerable until the Inner falls. Destroy the enemy Gate to win.
 
-**Depth** drives everything: `depth = minutes + 0.75 * towersDestroyed + 0.02 * totalHeroKills`.
+**Depth** drives everything: `depth = minutes + 0.40 * towersDestroyed + 0.015 * totalHeroKills`.
 
 | Epoch | Starts at depth | Layout | Healing |
 |---|---|---|---|
 | 0 GENESIS | 0 | Lush floating highland bridge about 26 m wide, ruins, side ledges, trees | craters heal after 12 s, over 8 s |
-| 1 FRACTURE | 4 | Same bridge torn apart: side islands linked by stone bridges, chokepoints, gaps, dead grass, glowing cracks | heal after 25 s |
-| 2 INFERNO | 8 | Volcanic: basalt causeway with a central caldera pit, two paths round it, lava falls | heal after 18 s |
-| 3 ASCENSION | 12 | Void-glass and crystal arena, narrow, floating shards, sky torn open | a 6 m central spine heals after 10 s; everything else stays broken |
+| 1 FRACTURE | 4 | Same bridge torn apart: side islands linked by stone bridges, chokepoints, gaps, dead grass, glowing cracks | heal after 12 s |
+| 2 INFERNO | 8 | Volcanic: basalt causeway with a central caldera pit, two paths round it, lava falls | heal after 10 s |
+| 3 ASCENSION | 12 | Void-glass and crystal arena, narrow, floating shards, sky torn open | a 9.6 m central spine heals after 5 s; everything else stays broken |
 
 **Sundering (epoch transition)** lasts 10 s: 3 s warning (sky darkens, ground shakes); a blast wave runs
 outward from x = 0 to the ends over 2 s, disintegrating the terrain and blocks; airborne heroes float in
