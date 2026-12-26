@@ -112,7 +112,7 @@ void Renderer::render(const FrameInput& f, Vfx& vfx) {
   Impl& r = *d; if (r.lost || !r.ok || !f.world) return; if (r.needVfxInit) { r.needVfxInit = false; vfx.init(r.q); }
   double t0 = emscripten_get_now(); const Tier& t = kTiers[r.q]; stats = Stats{}; r.frame++; r.adapt(f.dt); float px = float(r.w) * float(r.h), base = std::min(t.scale, std::sqrt(float(t.maxPixels) / px));
   r.showcase = f.localPos.y > 45; if (r.showcase) base = std::min(1.f, std::sqrt(std::max(float(t.maxPixels), 2600000.f) / px));   // one hero on a dais: spend the frame on resolution
-  r.post.resize(r.w, r.h, base * r.scale); const int W = r.post.width(), H = r.post.height();
+  r.post.resize(r.w, r.h, base * r.scale, r.showcase); const int W = r.post.width(), H = r.post.height();
   r.air.update(f); const Look& k = r.air.look(); const float* ew = r.air.weights(); const Camera& c = f.cam; Frustum view; view.from(c.viewProj);
   r.terrain.update(*f.world, f.localPos, t.meshMs, stats); r.blocks.update(*f.world, f.debris); r.actors.update(f, view, 34, vfx.seen());
   float mine = 0; Vec3 focus = f.localPos; for (const ActorView& a : f.actors) { Vec3 m; if (a.id < 320 && r.actors.muzzle(a.id, m)) vfx.setMuzzle(a.id, m); if (a.flags & AF_LOCAL) { focus = a.pos + Vec3{0, a.height * .6f, 0}; mine = distance(focus, c.pos); } }
@@ -134,7 +134,7 @@ void Renderer::render(const FrameInput& f, Vfx& vfx) {
   rc.sceneDepthTex = r.post.depthCopy(); rc.sceneColorTex = r.post.colorCopy(); vfx.drawTransparent(rc);
   // Heroes read through all of it: outlines go over the effects, stronger the more the effects changed the picture there.
   if (!r.showcase) { r.post.copyHaze(); scene(r.post.resolvedFbo()); glDepthMask(GL_FALSE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); r.hull.use(); if (r.post.colorCopy()) { bindTex(U_COLOR, GL_TEXTURE_2D, r.post.colorCopy()); bindTex(U_AUX0, GL_TEXTURE_2D, r.post.haze()); } float lit = 1.35f / k.exposure;
-    r.hull.set("uHull", std::max(1.1f, float(H) / 620.f), 0, lit, 0); glCullFace(GL_FRONT); r.actors.draw(r.hull, Actors::HULL, &stats); r.hull.set("uHull", 0, 1.3f, lit, 0); glCullFace(GL_BACK); glDepthFunc(GL_GREATER); r.actors.draw(r.hull, Actors::HULL, &stats); }
+    r.hull.set("uHull", std::max(1.1f, float(H) / 620.f), 0, lit, 0); glCullFace(GL_FRONT); r.actors.draw(r.hull, Actors::HULL, &stats); r.hull.set("uHull", 0, .8f, lit, 0); glCullFace(GL_BACK); glDepthFunc(GL_GREATER); r.actors.draw(r.hull, Actors::HULL, &stats); }
   baselineState(); checkError("transparent");
 
   Post::Params pp; pp.look = &k; pp.flash = vfx.flash(); pp.hurt = f.hurt; pp.grey = f.deathGrey; pp.dread = r.air.dread(); pp.time = f.time; Vec4 s = mul(c.viewProj, v4(k.sunDir, 0));

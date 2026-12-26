@@ -124,7 +124,7 @@ void main() {
 
 bool Post::init(Quality q) {
   if (caps().contextLost) for (Program* p : {&down_, &up_, &comp_, &fxaa_, &copyP_, &ssao_, &blur_, &aoMul_, &shaftP_, &scaleP_}) p->forget();
-  q_ = q; hdr_ = caps().halfColor; fmt_ = !hdr_ ? GL_RGBA8 : (q == Q_LOW && caps().floatColor) ? GL_R11F_G11F_B10F : GL_RGBA16F; ms_ = q >= Q_HIGH && hdr_ ? std::min(4, caps().maxSamples) : 0; if (ms_ < 2) ms_ = 0;
+  q_ = q; hdr_ = caps().halfColor; fmt_ = !hdr_ ? GL_RGBA8 : (q == Q_LOW && caps().floatColor) ? GL_R11F_G11F_B10F : GL_RGBA16F; maxMs_ = hdr_ && caps().maxSamples > 1 ? std::min(4, caps().maxSamples) : 0; ms_ = q >= Q_HIGH ? maxMs_ : 0;
   char def[64]; snprintf(def, sizeof def, "#define Q %d\n#define sat01(x) clamp(x, 0., 1.)\n", int(q)); const char* fsVs = glsl::kFullscreenVs;
   struct { Program* p; const char *n, *f; } L[] = {{&down_, "bloom down", kDown}, {&up_, "bloom up", kUp}, {&comp_, "composite", kComp}, {&fxaa_, "fxaa", kFxaa}, {&scaleP_, "upscale", kScale}, {&copyP_, "copy", kCopy}, {&ssao_, "ssao", kSsao}, {&blur_, "ao blur", kBlur}, {&aoMul_, "ao apply", kAoMul}, {&shaftP_, "shafts", kShaft}};
   int n = q >= Q_HIGH ? 10 : 6; for (int i = 0; i < n; i++) L[i].p->begin(L[i].n, def, "", L[i].p == &comp_ ? kCompVs : fsVs, kHead, L[i].f); bool ok = true; for (int i = 0; i < n; i++) ok &= L[i].p->finish(); w_ = h_ = 0; return ok;
@@ -133,12 +133,12 @@ void Post::destroy(bool lost) {
   GLuint* t[] = {&color_, &depth_, &depthCopy_, &copy_, &ldr_, &ao_[0], &ao_[1], &shaft_[0], &shaft_[1], &haze_, &aa_}; GLuint* f[] = {&fbo_, &depthFbo_, &copyFbo_, &msFbo_, &ldrFbo_, &aoFbo_[0], &aoFbo_[1], &shaftFbo_[0], &shaftFbo_[1], &hazeFbo_, &aaFbo_};
   for (GLuint* x : t) { if (lost) *x = 0; deleteTex(*x); } for (GLuint* x : f) { if (lost) *x = 0; deleteFbo(*x); } for (int i = 0; i < LEVELS; i++) { if (lost) bloom_[i] = bloomFbo_[i] = 0; deleteTex(bloom_[i]); deleteFbo(bloomFbo_[i]); } if (lost) msColor_ = msDepth_ = 0; deleteRb(msColor_); deleteRb(msDepth_); w_ = h_ = 0;
 }
-void Post::resize(int ow, int oh, float s) {
-  int w = std::max(16, int(ow * s + .5f) & ~1), h = std::max(16, int(oh * s + .5f) & ~1); if (w == w_ && h == h_) return; destroy(false); w_ = w; h_ = h;
+void Post::resize(int ow, int oh, float s, bool smooth) {
+  int w = std::max(16, int(ow * s + .5f) & ~1), h = std::max(16, int(oh * s + .5f) & ~1); const int ms = smooth || q_ >= Q_HIGH ? maxMs_ : 0; if (w == w_ && h == h_ && ms == ms_ && (aa_ != 0) == (w < ow * .97f)) return; destroy(false); w_ = w; h_ = h; ms_ = ms;
   color_ = makeTex2D(fmt_, w, h, GL_LINEAR); depth_ = makeTex2D(GL_DEPTH_COMPONENT24, w, h, GL_NEAREST); fbo_ = makeFbo(color_, depth_);
-  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE && fmt_ != GL_RGBA8) { fmt_ = GL_RGBA8; hdr_ = false; ms_ = 0; w_ = 0; resize(ow, oh, s); return; }
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE && fmt_ != GL_RGBA8) { fmt_ = GL_RGBA8; hdr_ = false; maxMs_ = 0; w_ = 0; resize(ow, oh, s, smooth); return; }
   if (ms_) { msColor_ = makeRenderbuffer(fmt_, w, h, ms_); msDepth_ = makeRenderbuffer(GL_DEPTH_COMPONENT24, w, h, ms_); glGenFramebuffers(1, &msFbo_); glBindFramebuffer(GL_FRAMEBUFFER, msFbo_); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, msDepth_);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { ms_ = 0; w_ = 0; resize(ow, oh, s); return; } }
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { maxMs_ = 0; w_ = 0; resize(ow, oh, s, smooth); return; } }
   if (q_ >= Q_MEDIUM) { depthCopy_ = makeTex2D(GL_DEPTH_COMPONENT24, w, h, GL_NEAREST); depthFbo_ = makeFbo(0, depthCopy_); copy_ = makeTex2D(fmt_, w / 2, h / 2, GL_LINEAR); copyFbo_ = makeFbo(copy_, 0); haze_ = makeTex2D(fmt_, w / 4, h / 4, GL_LINEAR); hazeFbo_ = makeFbo(haze_, 0); }
   if (q_ >= Q_HIGH) for (int i = 0; i < 2; i++) { ao_[i] = makeTex2D(GL_RG8, w / 2, h / 2, GL_LINEAR); aoFbo_[i] = makeFbo(ao_[i], 0); shaft_[i] = makeTex2D(GL_R8, w / 4, h / 4, GL_LINEAR); shaftFbo_[i] = makeFbo(shaft_[i], 0); }
   ldr_ = makeTex2D(GL_RGBA8, w, h, GL_LINEAR); ldrFbo_ = makeFbo(ldr_, 0); if (w < ow * .97f) { aa_ = makeTex2D(GL_RGBA8, w, h, GL_LINEAR); aaFbo_ = makeFbo(aa_, 0); } int bw = q_ == Q_LOW ? w / 4 : w / 2, bh = q_ == Q_LOW ? h / 4 : h / 2; levels_ = 0;

@@ -171,9 +171,10 @@ export function formatBindLabel(code) {
 }
 
 export function computeCanvasSize(quality) {
-  const dprCaps = [1.0, 1.35, 1.75, 2.0];
-  const cap = dprCaps[Math.max(0, Math.min(3, quality | 0))] ?? 1.5;
-  const dpr = Math.min(window.devicePixelRatio || 1, cap);
+  // The canvas is the output of the renderer's own upscaler (internal resolution is budgeted per tier in renderer.cpp), so keep it
+  // near the screen's real resolution and only cap the total: stretching a small canvas in the browser is what looked blocky.
+  const q = Math.max(0, Math.min(3, quality | 0)), cap = [2.0, 2.0, 1.75, 2.0][q], most = [2.2e6, 3.6e6, 9e6, 16e6][q];
+  const dpr = Math.min(window.devicePixelRatio || 1, cap, Math.max(1, Math.sqrt(most / (window.innerWidth * window.innerHeight))));
   const w = Math.max(320, Math.round(window.innerWidth * dpr));
   const h = Math.max(200, Math.round(window.innerHeight * dpr));
   return { w, h, dpr };

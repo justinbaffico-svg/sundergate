@@ -132,25 +132,25 @@ void main() {
   if (vMisc.z > .5) s.emi += mix(vTeam.rgb, vec3(1.), .35) * fr * (.65 + .25 * sin(t * 2.2 + vP.y * 1.5));
   s.emi += vTeam.rgb * fr * up * vMisc.w * 1.15;
   // Characters carry a soft camera-side fill so dark heroes stay legible in any epoch.
-  vec3 c = shade(s) + (s.alb * .8 + .03) * (uAmbHz.rgb + uAmbUp.rgb) * (.18 + .42 * nv) * s.ao * (uDetail > .5 ? .35 : 1.); c = mix(c, vec3(1.9, 1.75, 1.6) * (.45 + .75 * fr + .35 * lum(c)), sat(vTeam.w) * (.12 + .62 * fr));   // hits flash the silhouette, the body keeps its colours
+  vec3 c = shade(s) + (s.alb * .8 + .03) * (uAmbHz.rgb + uAmbUp.rgb) * (.18 + .42 * nv) * s.ao * (uDetail > .5 ? .35 : 1.); c = mix(c, vec3(1.9, 1.75, 1.6) * (.45 + .75 * fr + .35 * lum(c)), sat(vTeam.w) * (.08 + .42 * fr));   // hits flash the silhouette, the body keeps its colours
   if (vFx.w > .01) { float e = smoothstep(.12, .0, cut - vFx.w * 1.15 - (1. - y) * vFx.w * .2); c += vTeam.rgb * e * 7.; }
   oCol = vec4(fogged(c, vP), 1.);
 }
 )";
 // Heroes drawn once more over the effects: an expanded back-face shell leaves only a thin outline (uHull.x = pixels), or the
-// body pulled towards the lens (uHull.y = metres) with a reversed depth test shows who stands behind rubble.
+// body pulled towards the lens (uHull.y = metres; the shell is pushed back instead, so folds inside the body draw no lines) with a reversed depth test shows who stands behind rubble.
 const char* Actors::kHullVs = SKIN_GLSL R"(
 uniform vec4 uHull; out vec3 vN; out vec3 vP; flat out vec4 vKind;
 void main() {
   vec4 k = bone(196); vKind = k; gl_Position = vec4(3., 3., 3., 1.); if (k.w < .5 || (uHull.y > 0. && (abs(k.w - 2.) < .5 || bone(197).x < .6))) return;
-  mat3x4 m = skin(); vec3 p = vec4(aPos, 1.) * m, n = vec4(aN.xyz, 0.) * m; vP = p; vN = n; p += normalize(uCam.xyz - p) * uHull.y; vec4 c = uVP * vec4(p, 1.); vec2 s = (uVP * vec4(n, 0.)).xy * uScreen.xy; s *= inversesqrt(dot(s, s) + 1e-9); c.xy += s * uHull.x * 2. * uScreen.zw * c.w; gl_Position = c;
+  mat3x4 m = skin(); vec3 p = vec4(aPos, 1.) * m, n = vec4(aN.xyz, 0.) * m; vP = p; vN = n; p += normalize(uCam.xyz - p) * (uHull.y > 0. ? uHull.y : -.32); vec4 c = uVP * vec4(p, 1.); vec2 s = (uVP * vec4(n, 0.)).xy * uScreen.xy; s *= inversesqrt(dot(s, s) + 1e-9); c.xy += s * uHull.x * 2. * uScreen.zw * c.w; gl_Position = c;
 }
 )";
 const char* Actors::kHullFs = R"(
 in vec3 vN; in vec3 vP; flat in vec4 vKind; layout(location=0) out vec4 oCol; uniform vec4 uHull; uniform sampler2D uColor; uniform sampler2D uAux0;
 void main() {
   vec3 c = vKind.w < 1.5 ? vec3(.62, .92, 1.) : vKind.w < 2.5 ? vec3(.05, .42, 1.) : vec3(1., .035, .02); float a;
-  if (uHull.y > 0.) { float fr = 1. - abs(dot(normalize(vN), normalize(uCam.xyz - vP))); a = .10 + .55 * fr * fr; }
+  if (uHull.y > 0.) { float fr = 1. - abs(dot(normalize(vN), normalize(uCam.xyz - vP))); a = .14 + .72 * fr * fr; }
   else {
     vec2 uv = gl_FragCoord.xy * uScreen.zw; float haze = .45;
 #if Q >= 1
