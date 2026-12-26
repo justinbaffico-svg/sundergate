@@ -17,6 +17,8 @@ public:
   void drawOverlay(const RenderContext& c);    ///< after tone mapping, LDR: health bars, nameplates, damage numbers
   const std::vector<PointLight>& lights() const;
   Vec3 shakeOffset() const; float shakeRoll() const;   ///< applied to the camera by the client
+  const float* seen() const;                   ///< 0..1 line of sight from the lens to each hero
+  void setMuzzle(EntityId id, Vec3 world);     ///< the renderer reports where the `muzzle` bone ended up after animation
   float flash() const;                         ///< 0..1 full-screen exposure kick (nukes, Sunderings)
 private:
   struct Impl; Impl* d = nullptr;

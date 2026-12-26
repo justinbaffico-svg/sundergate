@@ -16,7 +16,7 @@ layout(std140) uniform Frame {
   vec4 uEpoch;      // weights of the four epochs
   vec4 uMisc;       // x sunder glow, y light count, z cascades, w pulse
   vec4 uScreen;     // w, h, 1/w, 1/h
-  vec4 uFocus;      // local hero xyz, w unused
+  vec4 uFocus;      // local hero's chest xyz, w = its distance from the lens (0 = nobody to keep in view)
   vec4 uGrass;      // grass tint rgb, w deadness
   vec4 uHot;        // colour of cracks and molten ground, w strength
   vec4 uLightPos[16]; vec4 uLightCol[16];
@@ -96,6 +96,7 @@ vec3 pointLights(Surf s, vec3 dif, vec3 f0, vec3 v, float nv) {
     c += (brdf(dif, f0, max(s.rough, .25), s.n, v, l, nv) + dif * .12) * uLightCol[i].rgb * att;
 #endif
   }
+  float m = max(c.r, max(c.g, c.b)); c *= 1. / (1. + max(m - .5, 0.) * .42);   // a dozen blasts at once still leave form and hue in the ground
   return c * mix(.5, 1., s.ao);
 }
 vec3 fogged(vec3 c, vec3 p) {
@@ -107,6 +108,14 @@ vec3 fogged(vec3 c, vec3 p) {
   float low = 1. - exp(-uFogLow.w * max(0., -4. - p.y) * min(1., l * .04));
   c = mix(c, uFogLow.rgb, sat(low)); return mix(c, fc, sat(f));
 }
+#ifdef FRAG
+// How solid loose matter may be here: it thins on the lens, on the sight line to the local hero and round the aim ray.
+float openView(vec3 p, float lo, float hi) {
+  vec3 d = p - uCam.xyz; float l = length(d), k = smoothstep(lo, hi, l); if (uFocus.w <= 0.) return k;
+  vec3 h = (uFocus.xyz - uCam.xyz) / uFocus.w, f = -vec3(uView[0].z, uView[1].z, uView[2].z); float t = dot(d, h), u = dot(d, f);
+  if (t < uFocus.w - .6) k = min(k, mix(.12, 1., smoothstep(.55, 1.5, length(d - h * t)))); if (u < uFocus.w + 2.) k = min(k, mix(.12, 1., smoothstep(.4, 1.2, length(d - f * u)))); return k;
+}
+#endif
 vec3 shade(Surf s) {
   vec3 v = normalize(uCam.xyz - s.p); float nv = max(dot(s.n, v), .04); vec3 dif = s.alb * (1. - s.metal), f0 = mix(vec3(.04), s.alb, s.metal);
   float sh = sunShadow(s.p, s.n); vec3 c = brdf(dif, f0, s.rough, s.n, v, uSun.xyz, nv) * uSunCol.rgb * sh;

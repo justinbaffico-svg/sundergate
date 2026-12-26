@@ -16,7 +16,7 @@ GLuint vfxProgram(const char* name, const char* vs, const char* fs, const char* 
 }
 static Program locate(GLuint id) {
   Program p; p.id = id; auto l = [&](const char* n) { return glGetUniformLocation(id, n); };
-  p.vp = l("uVP"); p.cam = l("uCam"); p.right = l("uRight"); p.up = l("uUp"); p.fwd = l("uFwd"); p.time = l("uTime"); p.nf = l("uNF"); p.res = l("uRes"); p.depth = l("uDepth"); p.noise = l("uNoise"); p.color = l("uColor"); p.sun = l("uSun"); p.sunCol = l("uSunCol"); p.amb = l("uAmb"); p.flags = l("uFlags"); return p;
+  p.vp = l("uVP"); p.cam = l("uCam"); p.right = l("uRight"); p.up = l("uUp"); p.fwd = l("uFwd"); p.time = l("uTime"); p.nf = l("uNF"); p.res = l("uRes"); p.depth = l("uDepth"); p.noise = l("uNoise"); p.color = l("uColor"); p.sun = l("uSun"); p.sunCol = l("uSunCol"); p.amb = l("uAmb"); p.flags = l("uFlags"); p.clear = l("uClear"); return p;
 }
 
 // Tiling noise: R, G = two fbm fields, B = distance to Voronoi cell borders, A = fine fbm.
@@ -55,14 +55,15 @@ static void stream(StreamBuf& b, const void* data, size_t bytes) {
   glBindBuffer(GL_ARRAY_BUFFER, b.vbo); if (bytes > b.cap) { b.cap = bytes * 3 / 2 + 4096; } glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(b.cap), nullptr, GL_STREAM_DRAW); glBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(bytes), data);
 }
 
-void VfxImpl::forgetGl() { for (Ring& r : ring) r.vao = r.vbo = 0; nowVao = nowVbo = noise = emptyVao = meshVbo = meshIbo = flatIbo = 0; bMesh = bDecal = bRibbon = bFlat = {}; pLit = {}; dropOverlay(); }
+void VfxImpl::forgetGl() { for (Ring& r : ring) r.vao = r.vbo = 0; nowVao = nowVbo = noise = clearTex = emptyVao = meshVbo = meshIbo = flatIbo = 0; bMesh = bDecal = bRibbon = bFlat = {}; pLit = {}; dropOverlay(); }
 bool VfxImpl::initGl() {
   std::string lit = std::string(glsl::kFragIn) + glsl::kLitFS, glow = std::string(glsl::kFragIn) + glsl::kGlowFS;
   pLit = locate(vfxProgram("lit", glsl::kParticleVS, lit.c_str())); pGlow = locate(vfxProgram("glow", glsl::kParticleVS, glow.c_str()));
   pMesh = locate(vfxProgram("mesh", glsl::kMeshVS, glsl::kMeshFS)); pGhost = locate(vfxProgram("ghost", glsl::kMeshVS, glsl::kGhostFS));
   pDecal = locate(vfxProgram("decal", glsl::kDecalVS, glsl::kDecalFS)); pDecalFlat = locate(vfxProgram("decalflat", glsl::kDecalFlatVS, glsl::kDecalFS, "#define FLAT\n"));
   pRibbon = locate(vfxProgram("ribbon", glsl::kRibbonVS, glsl::kRibbonFS)); pDistort = locate(vfxProgram("distort", glsl::kDistortVS, glsl::kDistortFS));
-  noise = makeNoise(); glGenVertexArrays(1, &emptyVao); initRings(); makeParticleVao(nowVao, nowVbo, SPRITES);
+  noise = makeNoise(); glGenTextures(1, &clearTex); glBindTexture(GL_TEXTURE_2D, clearTex); glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, CLEAR_W, CLEAR_H); for (GLenum e : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, e, GL_LINEAR); for (GLenum e : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, e, GL_CLAMP_TO_EDGE);
+  glGenVertexArrays(1, &emptyVao); initRings(); makeParticleVao(nowVao, nowVbo, SPRITES);
   std::vector<MeshVert> mv; std::vector<u16> mi; buildMeshes(mv, mi);
   glGenVertexArrays(1, &bMesh.vao); glGenBuffers(1, &bMesh.vbo); glGenBuffers(1, &meshVbo); glGenBuffers(1, &meshIbo); glBindVertexArray(bMesh.vao);
   glBindBuffer(GL_ARRAY_BUFFER, meshVbo); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(mv.size() * sizeof(MeshVert)), mv.data(), GL_STATIC_DRAW); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshIbo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(mi.size() * 2), mi.data(), GL_STATIC_DRAW);
@@ -79,12 +80,12 @@ bool VfxImpl::initGl() {
 
 void VfxImpl::bindCommon(const Program& p, const RenderContext& c) {
   const Camera& k = c.frame->cam; glUseProgram(p.id); glUniformMatrix4fv(p.vp, 1, GL_FALSE, k.viewProj.m); glUniform3f(p.cam, k.pos.x, k.pos.y, k.pos.z); glUniform3f(p.right, k.right.x, k.right.y, k.right.z); glUniform3f(p.up, k.up.x, k.up.y, k.up.z); glUniform3f(p.fwd, k.forward.x, k.forward.y, k.forward.z);
-  glUniform1f(p.time, T); glUniform2f(p.nf, k.zNear, k.zFar); glUniform2f(p.res, float(std::max(1, c.width)), float(std::max(1, c.height))); glUniform1i(p.depth, 0); glUniform1i(p.noise, 1); glUniform1i(p.color, 2); glUniform2i(p.flags, c.sceneDepthTex ? 1 : 0, c.quality);
+  glUniform1f(p.time, T); glUniform2f(p.nf, k.zNear, k.zFar); glUniform2f(p.res, float(std::max(1, c.width)), float(std::max(1, c.height))); glUniform1i(p.depth, 0); glUniform1i(p.noise, 1); glUniform1i(p.color, 2); glUniform1i(p.clear, 3); glUniform2i(p.flags, c.sceneDepthTex ? 1 : 0, c.quality);
   Vec3 sun = lengthSq(c.sunDir) > .1f ? normalize(c.sunDir) : normalize(Vec3{.4f, .7f, .3f}), sc = c.sunColor, am = c.ambient; if (sc.x + sc.y + sc.z + am.x + am.y + am.z < 1e-3f) { sc = {1.6f, 1.4f, 1.1f}; am = {.35f, .42f, .55f}; }
   glUniform3f(p.sun, sun.x, sun.y, sun.z); glUniform3f(p.sunCol, sc.x, sc.y, sc.z); glUniform3f(p.amb, am.x, am.y, am.z);
 }
-static void bindTextures(const RenderContext& c, GLuint noise) {
-  glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, noise); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, c.sceneColorTex ? c.sceneColorTex : noise); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, c.sceneDepthTex ? c.sceneDepthTex : noise);
+static void bindTextures(const RenderContext& c, GLuint noise, GLuint clear) {
+  glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, clear); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, noise); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, c.sceneColorTex ? c.sceneColorTex : noise); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, c.sceneDepthTex ? c.sceneDepthTex : noise);
 }
 
 void VfxImpl::drawMeshes(const std::vector<MeshInst>* lists, const RenderContext& c, const Program& p) {
@@ -105,9 +106,10 @@ void VfxImpl::drawParticles(int i, const RenderContext& c) {
   if (!now[i].empty()) { bindCommon(i ? pGlow : pLit, c); glBindVertexArray(nowVao); glBindBuffer(GL_ARRAY_BUFFER, nowVbo); glBufferData(GL_ARRAY_BUFFER, SPRITES * 80, nullptr, GL_DYNAMIC_DRAW); int n = std::min(int(now[i].size()), SPRITES); glBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(n) * 80, now[i].data()); glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, n); }
 }
 
-void VfxImpl::drawFlatDecals(const RenderContext& c) {
+void VfxImpl::drawFlatDecals(const RenderContext& c, bool danger) {
   bindCommon(pDecalFlat, c); glBindVertexArray(bFlat.vao); glBindBuffer(GL_ARRAY_BUFFER, bFlat.vbo); const World* w = c.frame->world; int fresh = 5;  // ground probes per frame are budgeted; late patches start flat and conform on the next frames
   for (const DecalInst& d : decalNow) {
+    if ((d.ex[0] > 1.5f) != danger) continue;
     int s = int(d.prm[0] + .5f); bool line = s == DS_LINE || s == DS_VINES || s == DS_GASH || s == DS_MOLTENLINE; float hx = d.hx * 1.08f + .25f, hz = line ? d.hz * 1.08f + .25f : hx;
     // Patches are world space and shared between frames: snap the centre so moving effects reuse them.
     float snap = hx > 3 ? 1.f : .25f, yaw = line ? d.yaw : 0; Vec3 ctr{std::round(d.pos.x / snap) * snap, d.pos.y, std::round(d.pos.z / snap) * snap}; if (line) ctr = d.pos; else { hx += snap * .6f; hz = hx; }
@@ -118,31 +120,32 @@ void VfxImpl::drawFlatDecals(const RenderContext& c) {
     glBufferData(GL_ARRAY_BUFFER, sizeof f.v, f.v, GL_STREAM_DRAW); const float* a = &d.pos.x; for (GLuint i = 0; i < 6; i++) glVertexAttrib4fv(i, a + i * 4); glDrawElements(GL_TRIANGLES, (FLAT_N - 1) * (FLAT_N - 1) * 6, GL_UNSIGNED_SHORT, nullptr);
   }
 }
-void VfxImpl::drawDecals(const RenderContext& c) {
+void VfxImpl::drawDecals(const RenderContext& c, bool danger) {
   if (decalNow.empty()) return;
-  if (!c.sceneDepthTex) { drawFlatDecals(c); return; }
-  bindCommon(pDecal, c); glBindVertexArray(bDecal.vao); stream(bDecal, decalNow.data(), decalNow.size() * sizeof(DecalInst));
+  if (!c.sceneDepthTex) { drawFlatDecals(c, danger); return; }
+  static std::vector<DecalInst> pick; pick.clear(); for (const DecalInst& d : decalNow) if ((d.ex[0] > 1.5f) == danger) pick.push_back(d); if (pick.empty()) return;
+  bindCommon(pDecal, c); glBindVertexArray(bDecal.vao); stream(bDecal, pick.data(), pick.size() * sizeof(DecalInst));
   // Back faces with no depth test: every covered pixel is shaded once, camera inside the box or not.
-  glDisable(GL_DEPTH_TEST); glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); glDrawArraysInstanced(GL_TRIANGLES, 0, 36, GLsizei(decalNow.size())); glCullFace(GL_BACK); glDisable(GL_CULL_FACE); glEnable(GL_DEPTH_TEST);
+  glDisable(GL_DEPTH_TEST); glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); glDrawArraysInstanced(GL_TRIANGLES, 0, 36, GLsizei(pick.size())); glCullFace(GL_BACK); glDisable(GL_CULL_FACE); glEnable(GL_DEPTH_TEST);
 }
 
 void VfxImpl::drawOpaque(const RenderContext& c) {
-  GLboolean cull = glIsEnabled(GL_CULL_FACE); glDisable(GL_CULL_FACE); bindTextures(c, noise);
+  GLboolean cull = glIsEnabled(GL_CULL_FACE); glDisable(GL_CULL_FACE); buildClear(); glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, clearTex); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, CLEAR_W, CLEAR_H, GL_RGBA, GL_UNSIGNED_BYTE, clearPx); bindTextures(c, noise, clearTex);
   // The depth copy may not exist yet, or may be the bound target: never sample it here.
   RenderContext k = c; k.sceneDepthTex = 0; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, noise); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, noise); drawMeshes(solid, k, pMesh);
-  for (GLenum t : {GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0}) { glActiveTexture(t); glBindTexture(GL_TEXTURE_2D, 0); }
+  for (GLenum t : {GL_TEXTURE3, GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0}) { glActiveTexture(t); glBindTexture(GL_TEXTURE_2D, 0); }
   glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0); if (cull) glEnable(GL_CULL_FACE);
 }
 void VfxImpl::drawTransparent(const RenderContext& c) {
   GLboolean cull = glIsEnabled(GL_CULL_FACE), blend = glIsEnabled(GL_BLEND), mask = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &mask);
-  glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE); bindTextures(c, noise);
-  drawDecals(c);
+  glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE); bindTextures(c, noise, clearTex);
+  drawDecals(c, false);
   if (c.sceneColorTex && !distNow.empty()) { static std::vector<float> v; v.clear(); for (const Distort& d : distNow) { float a = d.lens ? 0 : saturate((T - d.t0) / d.life); v.insert(v.end(), {d.pos.x, d.pos.y, d.pos.z, d.radius, a, d.strength, float(d.lens), 0}); }
     bindCommon(pDistort, c); glBindVertexArray(emptyVao); stream(bFlat, v.data(), v.size() * 4); for (GLuint i = 0; i < 2; i++) { glEnableVertexAttribArray(i); glVertexAttribPointer(i, 4, GL_FLOAT, 0, 32, (void*)(size_t(i) * 16)); glVertexAttribDivisor(i, 1); } glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(v.size() / 8)); }
   drawParticles(0, c); drawMeshes(ghost, c, pGhost);
   if (rib.size() > 3) { bindCommon(pRibbon, c); glBindVertexArray(bRibbon.vao); stream(bRibbon, rib.data(), rib.size() * sizeof(RibbonVert)); glDrawArrays(GL_TRIANGLE_STRIP, 0, GLsizei(rib.size())); }
-  drawParticles(1, c);
-  for (GLenum t : {GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0}) { glActiveTexture(t); glBindTexture(GL_TEXTURE_2D, 0); }
+  drawParticles(1, c); drawDecals(c, true);
+  for (GLenum t : {GL_TEXTURE3, GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0}) { glActiveTexture(t); glBindTexture(GL_TEXTURE_2D, 0); }
   glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0); glDepthMask(mask); if (!blend) glDisable(GL_BLEND); if (cull) glEnable(GL_CULL_FACE);
 }
 }  // namespace sg

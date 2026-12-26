@@ -77,9 +77,9 @@ void Blocks::update(const World& w, const std::vector<BlockInstance>* debris) {
   if (sig != sig_) { sig_ = sig; for (auto& b : still_.bucket) b.clear(); for (size_t i = 0; i < bl.size(); i++) { const Block& b = bl[i]; if (b.state == BS_INTACT) push(still_, b.pos, b.rot, b.half, b.mat, b.shape, 0, 255, u8(hash32(u32(i)))); } upload(still_, GL_DYNAMIC_DRAW); }
   for (auto& b : moving_.bucket) b.clear(); if (debris) for (size_t i = 0; i < debris->size(); i++) { const BlockInstance& b = (*debris)[i]; push(moving_, b.pos, b.rot, b.half, b.mat, b.shape, b.heat, b.fade, u8(hash32(u32(b.half.x * 4096) ^ u32(b.half.y * 8192) * 3u))); } upload(moving_, GL_STREAM_DRAW);
 }
-void Blocks::draw(Program&, bool foliage, Renderer::Stats* st) {
+void Blocks::draw(Program& p, bool foliage, Renderer::Stats* st) {
   if (foliage) glDisable(GL_CULL_FACE);
-  for (Batch* b : {&still_, &moving_}) for (int s = foliage ? 4 : 0; s < (foliage ? 5 : 4); s++) if (b->count[s]) { glBindVertexArray(b->vao[s]); glDrawElementsInstanced(GL_TRIANGLES, shapes_[s].count, GL_UNSIGNED_SHORT, (void*)(size_t(shapes_[s].first) * 2), b->count[s]); if (st) { st->drawCalls++; st->triangles += shapes_[s].count / 3 * b->count[s]; } }
+  for (Batch* b : {&still_, &moving_}) { if (st) p.set("uLoose", b == &moving_ ? 1.f : 0.f); for (int s = foliage ? 4 : 0; s < (foliage ? 5 : 4); s++) if (b->count[s]) { glBindVertexArray(b->vao[s]); glDrawElementsInstanced(GL_TRIANGLES, shapes_[s].count, GL_UNSIGNED_SHORT, (void*)(size_t(shapes_[s].first) * 2), b->count[s]); if (st) { st->drawCalls++; st->triangles += shapes_[s].count / 3 * b->count[s]; } } }
   if (foliage) glEnable(GL_CULL_FACE);
 }
 
@@ -118,10 +118,11 @@ void main() {}
 #endif
 )";
 const char* Blocks::kFs = R"(
-in vec3 vP; in vec3 vN; in vec3 vL; in vec3 vLn; in vec2 vUv; flat in vec4 vMisc; flat in vec3 vHalf; flat in vec4 vRot; layout(location=0) out vec4 oCol;
+in vec3 vP; in vec3 vN; in vec3 vL; in vec3 vLn; in vec2 vUv; flat in vec4 vMisc; flat in vec3 vHalf; flat in vec4 vRot; layout(location=0) out vec4 oCol; uniform float uLoose;
 vec3 qr(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
   float seed = vMisc.y / 255., fade = vMisc.w / 255.; int mat = int(vMisc.x + .5); if (fade < .99 && texture(uNoise, vL.xz * .8 + vL.y * .55 + seed).r > .12 + fade * .78) discard;
+  if (uLoose > .5) { float open = openView(vP, 1.3, 3.4); if (open < .995 && ign(gl_FragCoord.xy) >= open) discard; }
   Surf s; s.p = vP; s.metal = 0.; s.thin = 0.; s.emi = vec3(0.); s.ao = 1.; vec4 m0 = texture(uNoise, vP.xz * .013 + vP.y * .004);
 #ifdef CUT
   vec4 b = texture(uMatB, vec3(vUv, 10.), -.6); float al = (b.w - .42) / max(fwidth(b.w), .02) + .5; if (al < .5) discard; vec4 a = texture(uMatA, vec3(vUv, 10.));
@@ -142,7 +143,8 @@ void main() {
   if (mat == 3) { s.alb = mix(s.alb, s.alb * 1.8 + .02, edge * .6); s.emi += molten(sat(m.mask * m.mask * smoothstep(.35, .6, m0.r + seed * .2) * .7)) * uHot.w * pulse; }
   if (mat == 4 || mat == 5) { vec3 v = normalize(uCam.xyz - vP), rd = refract(-v, s.n, .66); vec3 lit = mix(vec3(.95, .15, 1.05), vec3(.18, .65, 1.4), fract(seed * 3.7)); if (uEpoch.x > .5) lit = vec3(.25, .85, 1.3); if (uEpoch.z > .5) lit = vec3(1.6, .42, .08);
     if (mat == 4) s.alb = mix(vec3(lum(s.alb)), lit, .55) * .55; float inner = texture(uNoise, (vL.xy + rd.xy * .6) * .35 + seed).r; float fr = pow5(1. - sat(dot(s.n, v))); s.emi += lit * (pow(sat(inner * 1.5 - .4), 2.) * .8 + m.mask * m.mask * .8 + fr * .6 + edge * .35) * (mat == 4 ? 1.1 : .5) * pulse; }
-  float heat = vMisc.z / 255.; if (heat > .01) { float x = heat + (m0.b - .5) * .2; s.alb *= mix(1., .2, sat(heat * 2.)); s.emi += molten(sat(x * 1.4 - m.h * .7)); }
+  // Thrown stone: one piece in four left the blast core. Its seams and arrises glow and die within a second; the faces stay stone.
+  float heat = vMisc.z / 255.; if (heat > .01) { float core = smoothstep(.72, .80, fract(seed * 9.7)), h2 = heat * heat, x = sat(1.15 * (1. - m.h * 1.7) + edge * .55 - .25 + (m0.b - .5) * .3); s.alb *= 1. - .45 * core * heat; s.emi += molten(sat(x * h2 * core * .62)); }
 #endif
   oCol = vec4(fogged(shade(s), vP), 1.);
 }

@@ -45,7 +45,7 @@ enum Edge : u8 { E_NONE, E_ALLY, E_ENEMY };
 struct DecalInst { Vec3 pos; float yaw; float hx, hz, up, down; float c0[4]; float c1[4]; float prm[4]; float ex[4]; };  // c0.w intensity, c1.w opacity; prm = shape, age01, progress, seed; ex = edge, time
 struct Decal {
   u8 shape = DS_SHOCK, edge = E_NONE; Vec3 pos; float yaw = 0, hx = 1, hz = 1; Vec3 c0{1, 1, 1}, c1{1, 1, 1};
-  float inten = 1, alpha = 1, progress = 0, seed = 0, t0 = 0, life = 1, up = .45f, down = 0; bool fade = true;
+  float inten = 1, alpha = 1, progress = 0, seed = 0, t0 = 0, life = 1, up = .45f, down = 0, voice = 1; bool fade = true;
 };
 
 // ---------- Ribbons ----------
@@ -58,11 +58,11 @@ struct Streak {  ///< timed ribbon
   Vec3 c0{1, 1, 1}, c1{1, 1, 1}; float inten = 4, t0 = 0, life = .2f, seed = 0, sweep = .4f; EntityId follow = ID_NONE;
 };
 constexpr int TRAIL_N = 18;
-struct Trail { Vec3 p[TRAIL_N]; float t[TRAIL_N]; int n = 0; u8 style = RS_ENERGY, live = 0; float w = .2f, life = .3f, inten = 3; Vec3 c0, c1; u16 serial = 0; u32 born = 0; float seed = 0; };
+struct Trail { Vec3 p[TRAIL_N]; float t[TRAIL_N]; int n = 0; u8 style = RS_ENERGY, live = 0; float w = .2f, life = .3f, inten = 3; Vec3 c0, c1; u16 serial = 0; u32 born = 0; float seed = 0, age = 0; Vec3 lead; };   // lead = from the simulated path to the muzzle it left, eased out in flight
 
 // ---------- Other timed things ----------
 enum MeshEase : u8 { ME_LINEAR, ME_OUT, ME_SPIKE, ME_IN };
-struct TimedMesh { u8 mesh = M_SPHERE, ghost = 0, style = 0, ease = ME_OUT; Vec3 pos, vel; float grav = 0; Quat rot; Vec3 axis{0, 1, 0}; float spin = 0; Vec3 s0{1, 1, 1}, s1{1, 1, 1}; Vec3 col{1, 1, 1}; float alpha = 1; Vec3 emi{1, 1, 1}; float inten = 0, power = 2.5f, t0 = 0, life = 1, seed = 0; };
+struct TimedMesh { u8 mesh = M_SPHERE, ghost = 0, style = 0, ease = ME_OUT; Vec3 pos, vel; float grav = 0; Quat rot; Vec3 axis{0, 1, 0}; float spin = 0; Vec3 s0{1, 1, 1}, s1{1, 1, 1}; Vec3 col{1, 1, 1}; float alpha = 1; Vec3 emi{1, 1, 1}; float inten = 0, power = 2.5f, t0 = 0, life = 1, seed = 0, voice = 1; };
 struct TimedLight { Vec3 pos, col; float radius, inten, t0, life; };
 struct Distort { Vec3 pos; float radius; float t0, life, strength; u8 lens; };  // lens 1 = steady gravitational lens
 struct Runner { u8 kit = 0, slot = 0, sub = 0, team = 0, live = 0; Vec3 pos, dir; float speed = 20, dist = 0, max = 10, step = 1, acc = 0, t0 = 0; float lastY = 0; int n = 0; };
@@ -73,10 +73,10 @@ struct Pal { Vec3 hot, mid, dark, light; };       ///< hot core, body colour, ma
 extern const Pal kPal[NUM_HERO_KITS + 1];         ///< [10] = generic fire
 extern const Vec3 kTeamCol[3];
 
-struct ActorLite { Vec3 pos; float yaw = 0, pitch = 0, height = 1.8f, hp = 1, shield = 0, speed = 0, moveYaw = 0; u32 flags = 0, frame = 0; u8 team = NEUTRAL, model = 0, anim = 0; };
+struct ActorLite { Vec3 pos; float yaw = 0, pitch = 0, height = 1.8f, hp = 1, shield = 0, speed = 0, moveYaw = 0; u32 flags = 0, frame = 0; u8 team = NEUTRAL, model = 0, anim = 0; Vec3 hand; u32 handFrame = 0; };   // hand = muzzle bone relative to pos, in the yaw frame
 struct ZoneTrack { u16 serial = 0; u8 seen = 0, moved = 0; u32 born = 0, tick = 0; Vec3 first, prev, cur; float acc = 0; float gy0 = 0, lift = 0; Vec3 lag; };  ///< gy0 = ground at birth: the effect must not sink as it carves
 
-struct Program { GLuint id = 0; GLint vp = -1, cam = -1, right = -1, up = -1, fwd = -1, time = -1, nf = -1, res = -1, depth = -1, noise = -1, sun = -1, sunCol = -1, amb = -1, color = -1, flags = -1; };
+struct Program { GLuint id = 0; GLint vp = -1, cam = -1, right = -1, up = -1, fwd = -1, time = -1, nf = -1, res = -1, depth = -1, noise = -1, sun = -1, sunCol = -1, amb = -1, color = -1, flags = -1, clear = -1; };
 struct StreamBuf { GLuint vao = 0, vbo = 0; size_t cap = 0; };
 
 struct VfxImpl {
@@ -84,6 +84,10 @@ struct VfxImpl {
   float T = 0, dt = 0; u32 frame = 1; Quality q = Q_HIGH; float dens = 1; Rng rng{77};
   Camera cam; const World* world = nullptr; const MatchState* st = nullptr; float tickF = 0; u8 myTeam = BLUE; int me = -1;
   ActorLite actors[320];
+  // ----- readability: whose effect is being spawned, how crowded the fight is, and where the view must stay clear -----
+  float voice = 1, crowd = 0;                       ///< 1 = full strength. Allies speak softer, everyone softer in a crowd
+  static constexpr int CLEAR_W = 64, CLEAR_H = 36; u8 clearPx[CLEAR_W * CLEAR_H * 4] = {}; GLuint clearTex = 0;   ///< r thinning in front of a hero, g that hero's depth / 64 m, b thinning round the crosshair
+  float voiceOf(u8 team, EntityId src) const; void buildClear(); const float* seenHeroes() const { return losVis; } void setMuzzle(EntityId id, Vec3 world); bool hand(const ActorLite& a, Vec3& at) const;
   // ----- particle rings: 0 lit, 1 emissive, plus per-frame sprites -----
   struct Ring { std::vector<GpuParticle> cpu; std::vector<float> dead; int cap = 0, head = 0, dirtyFrom = 0, dirtyN = 0; GLuint vao = 0, vbo = 0; } ring[2];
   std::vector<GpuParticle> now[2]; GLuint nowVao = 0, nowVbo = 0;
@@ -130,7 +134,7 @@ struct VfxImpl {
   void onWorldEvent(const WorldEvent& e); void sundering(const FrameInput& f); void ambience(); Vec3 matColor(u8 mat) const;
   // vfx_gl.cpp
   bool initGl(); void initRings(); void forgetGl();  ///< init() may run again after a lost context: old names are dead, make new ones
-  void drawOpaque(const RenderContext& c); void drawTransparent(const RenderContext& c); void bindCommon(const Program& p, const RenderContext& c); void drawMeshes(const std::vector<MeshInst>* lists, const RenderContext& c, const Program& p); void drawParticles(int r, const RenderContext& c); void drawDecals(const RenderContext& c); void drawFlatDecals(const RenderContext& c);
+  void drawOpaque(const RenderContext& c); void drawTransparent(const RenderContext& c); void bindCommon(const Program& p, const RenderContext& c); void drawMeshes(const std::vector<MeshInst>* lists, const RenderContext& c, const Program& p); void drawParticles(int r, const RenderContext& c); void drawDecals(const RenderContext& c, bool danger); void drawFlatDecals(const RenderContext& c, bool danger);   ///< danger = enemy telegraphs, drawn last so nothing hides them
   // vfx_mesh.cpp
   void buildMeshes(std::vector<struct MeshVert>& v, std::vector<u16>& ix);
   // vfx_overlay.cpp

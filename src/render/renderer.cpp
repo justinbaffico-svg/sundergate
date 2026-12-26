@@ -18,8 +18,8 @@ using namespace gfx;
 namespace {
 struct Tier { int texture, cascades, shadowRes; float cascadeR[3]; float scale, minScale; int maxPixels; int lights, scenery; float grass; float meshMs; };
 const Tier kTiers[4] = {
-  {256, 1, 1024, {30, 0, 0}, .85f, .45f, 620000, 4, 7, 0, 1.6f},
-  {512, 2, 1536, {15, 62, 0}, .9f, .55f, 1900000, 8, 12, 34, 2.2f},
+  {256, 1, 1024, {30, 0, 0}, .85f, .5f, 480000, 4, 7, 0, 1.6f},
+  {512, 2, 1536, {15, 62, 0}, .9f, .5f, 1500000, 8, 12, 34, 2.2f},
   {512, 3, 2048, {13, 38, 105}, 1.f, .6f, 3400000, 16, 18, 52, 3.f},
   {1024, 3, 3072, {13, 38, 110}, 1.f, .7f, 6000000, 16, 18, 74, 4.f}};
 struct FrameUbo {   // std140, mirrors glsl::kFrame
@@ -32,7 +32,7 @@ Vec4 v4(Vec3 v, float w) { return {v.x, v.y, v.z, w}; }
 struct Renderer::Impl {
   Quality q = Q_HIGH; int w = 1, h = 1; bool lost = false, ok = false, needVfxInit = false;
   MaterialLibrary mats; Terrain terrain; Blocks blocks; Actors actors; Atmosphere air; Post post;
-  Program ground, groundZ, block, blockZ, leaf, leafZ, grass, actor, actorZ, ghost, sky; GLuint ubo = 0, shadowTex = 0, shadowFbo[3] = {}; FrameUbo U; Mat4 lightVp[3]; u32 frame = 0; bool stale = false, farValid = false, showcase = false; Vec3 stage;
+  Program ground, groundZ, block, blockZ, leaf, leafZ, grass, actor, actorZ, ghost, hull, sky; GLuint ubo = 0, shadowTex = 0, shadowFbo[3] = {}; FrameUbo U; Mat4 lightVp[3]; u32 frame = 0; bool stale = false, farValid = false, showcase = false; Vec3 stage;
   // Dynamic resolution
   float scale = 1, avg = 16.6f, hold = 0, ceiling = 1; float calm = 0;
   GLuint query[4] = {}; int qHead = 0, qTail = 0; bool qOpen = false; float gpuMs = 0;
@@ -44,8 +44,8 @@ bool Renderer::Impl::programs() {
   char def[96], cut[128]; snprintf(def, sizeof def, "#define Q %d\n", int(q)); snprintf(cut, sizeof cut, "#define Q %d\n#define CUT 1\n", int(q)); static std::string lit, surf, base; base = glsl::kFrame; lit = base + glsl::kLighting; surf = lit + glsl::kMaterials; const char *F = base.c_str(), *L = lit.c_str(), *S = surf.c_str();
   ground.begin("terrain", def, F, Terrain::kVs, S, Terrain::kFs); groundZ.begin("terrain depth", def, F, Terrain::kDepthVs, F, Terrain::kDepthFs); grass.begin("grass", def, F, Terrain::kGrassVs, L, Terrain::kGrassFs);
   block.begin("blocks", def, F, Blocks::kVs, S, Blocks::kFs); blockZ.begin("blocks depth", def, F, Blocks::kDepthVs, "", Blocks::kDepthFs); leaf.begin("foliage", cut, F, Blocks::kVs, S, Blocks::kFs); leafZ.begin("foliage depth", cut, F, Blocks::kDepthVs, "", Blocks::kDepthFs);
-  actor.begin("actors", def, F, Actors::kVs, S, Actors::kFs); actorZ.begin("actors depth", def, F, Actors::kDepthVs, "", Actors::kDepthFs); ghost.begin("stealth", def, F, Actors::kVs, F, Actors::kGhostFs); sky.begin("sky", def, F, Atmosphere::kSkyVs, F, Atmosphere::kSkyFs);
-  bool good = true; for (Program* p : {&ground, &groundZ, &grass, &block, &blockZ, &leaf, &leafZ, &actor, &actorZ, &ghost, &sky}) good &= p->finish(); return good;
+  actor.begin("actors", def, F, Actors::kVs, S, Actors::kFs); actorZ.begin("actors depth", def, F, Actors::kDepthVs, "", Actors::kDepthFs); ghost.begin("stealth", def, F, Actors::kVs, F, Actors::kGhostFs); hull.begin("outline", def, F, Actors::kHullVs, F, Actors::kHullFs); sky.begin("sky", def, F, Atmosphere::kSkyVs, F, Atmosphere::kSkyFs);
+  bool good = true; for (Program* p : {&ground, &groundZ, &grass, &block, &blockZ, &leaf, &leafZ, &actor, &actorZ, &ghost, &hull, &sky}) good &= p->finish(); return good;
 }
 bool Renderer::Impl::create() {
   detectCaps(); const Tier& t = kTiers[q]; if (!programs()) return false; mats.bake(t.texture); terrain.init(q); blocks.init(q); actors.init(q); if (!post.init(q)) return false;
@@ -58,7 +58,7 @@ bool Renderer::Impl::create() {
 void Renderer::Impl::destroy(bool dead) {
   mats.albedo = dead ? 0 : mats.albedo; mats.detail = dead ? 0 : mats.detail; mats.noise = dead ? 0 : mats.noise; mats.destroy(); terrain.destroy(dead); blocks.destroy(dead); actors.destroy(dead); post.destroy(dead); if (dead) { ubo = shadowTex = 0; for (GLuint& f : shadowFbo) f = 0; for (GLuint& x : query) x = 0; invalidateHelpers(); }
   deleteBuf(ubo); deleteTex(shadowTex); for (GLuint& f : shadowFbo) deleteFbo(f); if (query[0]) { glDeleteQueries(4, query); for (GLuint& x : query) x = 0; }
-  for (Program* p : {&ground, &groundZ, &grass, &block, &blockZ, &leaf, &leafZ, &actor, &actorZ, &ghost, &sky}) dead ? p->forget() : p->destroy();
+  for (Program* p : {&ground, &groundZ, &grass, &block, &blockZ, &leaf, &leafZ, &actor, &actorZ, &ghost, &hull, &sky}) dead ? p->forget() : p->destroy();
 }
 void Renderer::Impl::timer(bool begin) {
   if (!caps().timer) return; constexpr GLenum ELAPSED = 0x88BF;
@@ -110,13 +110,16 @@ void Renderer::resetWorld() { d->terrain.reset(); d->blocks.reset(); d->actors.r
 
 void Renderer::render(const FrameInput& f, Vfx& vfx) {
   Impl& r = *d; if (r.lost || !r.ok || !f.world) return; if (r.needVfxInit) { r.needVfxInit = false; vfx.init(r.q); }
-  double t0 = emscripten_get_now(); const Tier& t = kTiers[r.q]; stats = Stats{}; r.frame++; r.adapt(f.dt); float px = float(r.w) * float(r.h), base = std::min(t.scale, std::sqrt(float(t.maxPixels) / px)); r.post.resize(r.w, r.h, base * r.scale); const int W = r.post.width(), H = r.post.height();
+  double t0 = emscripten_get_now(); const Tier& t = kTiers[r.q]; stats = Stats{}; r.frame++; r.adapt(f.dt); float px = float(r.w) * float(r.h), base = std::min(t.scale, std::sqrt(float(t.maxPixels) / px));
+  r.showcase = f.localPos.y > 45; if (r.showcase) base = std::min(1.f, std::sqrt(std::max(float(t.maxPixels), 2600000.f) / px));   // one hero on a dais: spend the frame on resolution
+  r.post.resize(r.w, r.h, base * r.scale, r.showcase); const int W = r.post.width(), H = r.post.height();
   r.air.update(f); const Look& k = r.air.look(); const float* ew = r.air.weights(); const Camera& c = f.cam; Frustum view; view.from(c.viewProj);
-  r.terrain.update(*f.world, f.localPos, t.meshMs, stats); r.blocks.update(*f.world, f.debris); r.actors.update(f, view, 34);
+  r.terrain.update(*f.world, f.localPos, t.meshMs, stats); r.blocks.update(*f.world, f.debris); r.actors.update(f, view, 34, vfx.seen());
+  float mine = 0; Vec3 focus = f.localPos; for (const ActorView& a : f.actors) { Vec3 m; if (a.id < 320 && r.actors.muzzle(a.id, m)) vfx.setMuzzle(a.id, m); if (a.flags & AF_LOCAL) { focus = a.pos + Vec3{0, a.height * .6f, 0}; mine = distance(focus, c.pos); } }
 
   FrameUbo& U = r.U; U.vp = c.viewProj; U.view = c.view; U.invVp = inverse(c.viewProj); U.cam = v4(c.pos, f.time); U.sun = v4(k.sunDir, k.cloudShadow); U.sunCol = v4(k.sunCol, k.wind); U.ambUp = v4(k.ambUp, k.envGain); U.ambHz = v4(k.ambHz, 0); U.ambDn = v4(k.ambDn, 0);
-  U.fogCol = v4(k.fogCol, k.fogDen); U.fogSun = v4(k.fogSun, k.fogFall); U.fogLow = v4(k.fogLow, k.lowDen); U.epoch = {ew[0], ew[1], ew[2], ew[3]}; U.misc = {r.air.dread(), 0, float(t.cascades), std::sin(f.time * 2)}; U.screen = {float(W), float(H), 1.f / W, 1.f / H}; U.focus = v4(f.localPos, 0); U.grass = v4(k.grass, k.grassDead); U.hot = v4(k.hot, k.hotAmt);
-  r.showcase = f.localPos.y > 45; r.stage = f.localPos; r.cascades(c, k.sunDir); r.lights(f, vfx); glBindBuffer(GL_UNIFORM_BUFFER, r.ubo); glBufferData(GL_UNIFORM_BUFFER, sizeof U, &U, GL_DYNAMIC_DRAW); glBindBufferBase(GL_UNIFORM_BUFFER, 0, r.ubo);
+  U.fogCol = v4(k.fogCol, k.fogDen); U.fogSun = v4(k.fogSun, k.fogFall); U.fogLow = v4(k.fogLow, k.lowDen); U.epoch = {ew[0], ew[1], ew[2], ew[3]}; U.misc = {r.air.dread(), 0, float(t.cascades), std::sin(f.time * 2)}; U.screen = {float(W), float(H), 1.f / W, 1.f / H}; U.focus = v4(focus, mine); U.grass = v4(k.grass, k.grassDead); U.hot = v4(k.hot, k.hotAmt);
+  r.stage = f.localPos; r.cascades(c, k.sunDir); r.lights(f, vfx); glBindBuffer(GL_UNIFORM_BUFFER, r.ubo); glBufferData(GL_UNIFORM_BUFFER, sizeof U, &U, GL_DYNAMIC_DRAW); glBindBufferBase(GL_UNIFORM_BUFFER, 0, r.ubo);
 
   r.timer(true); r.mats.bind(); bindTex(U_SHADOW, GL_TEXTURE_2D_ARRAY, r.shadowTex); r.shadowPass(view);
   auto scene = [&](GLuint fbo) { baselineState(); glBindFramebuffer(GL_FRAMEBUFFER, fbo); glViewport(0, 0, W, H); r.mats.bind(); bindTex(U_SHADOW, GL_TEXTURE_2D_ARRAY, r.shadowTex); glBindBufferBase(GL_UNIFORM_BUFFER, 0, r.ubo); };
@@ -128,7 +131,11 @@ void Renderer::render(const FrameInput& f, Vfx& vfx) {
 
   r.post.resolveOpaque(); r.post.ambientOcclusion(c.proj); r.post.copyColor(); scene(r.post.resolvedFbo());
   if (r.actors.hasGhosts()) { r.ghost.use(); bindTex(U_COLOR, GL_TEXTURE_2D, r.post.colorCopy()); if (r.q == Q_LOW) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); } r.actors.draw(r.ghost, Actors::GHOST, &stats); scene(r.post.resolvedFbo()); }
-  rc.sceneDepthTex = r.post.depthCopy(); rc.sceneColorTex = r.post.colorCopy(); vfx.drawTransparent(rc); baselineState(); checkError("transparent");
+  rc.sceneDepthTex = r.post.depthCopy(); rc.sceneColorTex = r.post.colorCopy(); vfx.drawTransparent(rc);
+  // Heroes read through all of it: outlines go over the effects, stronger the more the effects changed the picture there.
+  if (!r.showcase) { r.post.copyHaze(); scene(r.post.resolvedFbo()); glDepthMask(GL_FALSE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); r.hull.use(); if (r.post.colorCopy()) { bindTex(U_COLOR, GL_TEXTURE_2D, r.post.colorCopy()); bindTex(U_AUX0, GL_TEXTURE_2D, r.post.haze()); } float lit = 1.35f / k.exposure;
+    r.hull.set("uHull", std::max(1.1f, float(H) / 620.f), 0, lit, 0); glCullFace(GL_FRONT); r.actors.draw(r.hull, Actors::HULL, &stats); r.hull.set("uHull", 0, .2f, lit, 0); glCullFace(GL_BACK); glDepthFunc(GL_GREATER); r.actors.draw(r.hull, Actors::XRAY, &stats); }
+  baselineState(); checkError("transparent");
 
   Post::Params pp; pp.look = &k; pp.flash = vfx.flash(); pp.hurt = f.hurt; pp.grey = f.deathGrey; pp.dread = r.air.dread(); pp.time = f.time; Vec4 s = mul(c.viewProj, v4(k.sunDir, 0));
   if (s.w > .01f) { Vec2 n{s.x / s.w, s.y / s.w}; pp.sunScreen = {n.x * .5f + .5f, n.y * .5f + .5f, 0}; pp.sunVisible = (1 - smoothstep(1.f, 1.7f, std::max(std::fabs(n.x), std::fabs(n.y)))) * smoothstep(0, .35f, s.w); }
