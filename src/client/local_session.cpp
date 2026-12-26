@@ -6,15 +6,21 @@ public:
   LocalSession(const MatchConfig& cfg, int hero) : hero_(hero) {
     sim_.init(cfg); a_ = b_ = sim_.s; scale_ = cfg.timeScale;
   }
-  void setInput(const InputCmd& in) override { in_ = in; }
+  void setInput(const InputCmd& in) override { pressed_ |= in.buttons & ~in_.buttons; in_ = in; }
   void update(double now) override {
     if (last_ < 0) last_ = now;
-    if (paused_) { last_ = now; return; }
+    if (paused_) { pressed_ = 0; last_ = now; return; }
     acc_ += std::min((now - last_) * .001 * scale_, .2); last_ = now;
     // Bounded catch-up: a slow device runs in slow motion rather than spiralling.
     for (int n = 0; acc_ >= DT && n < 4; n++) {
       acc_ -= DT; a_ = sim_.s;
-      if (hero_ >= 0 && !auto_) { in_.seq++; sim_.setInput(hero_, in_); }
+      if (hero_ >= 0 && !auto_) {
+        InputCmd cmd = in_;
+        cmd.seq = ++seq_;
+        cmd.buttons |= pressed_;
+        sim_.setInput(hero_, cmd);
+      }
+      pressed_ = 0;
       sim_.step(); b_ = sim_.s;
       events.insert(events.end(), sim_.events().begin(), sim_.events().end());
     }
@@ -37,7 +43,7 @@ public:
   }
   World& world() override { return sim_.world; }
 private:
-  Sim sim_; InputCmd in_; int hero_; double last_ = -1, acc_ = 0; float scale_ = 1; bool paused_ = false, auto_ = false;
+  Sim sim_; InputCmd in_; u16 pressed_ = 0; u32 seq_ = 0; int hero_; double last_ = -1, acc_ = 0; float scale_ = 1; bool paused_ = false, auto_ = false;
 };
 }  // namespace
 std::unique_ptr<Session> makeLocalSession(const MatchConfig& cfg, int hero) { return std::make_unique<LocalSession>(cfg, hero); }
