@@ -129,6 +129,7 @@ void SimOps::minions() {
     }
     m.vel.y -= 24 * DT;
     m.pos += m.vel * DT;
+    slideRoundStructures(m.pos, m.vel, siege ? .65f : .4f, s);
     Vec3 normal;
     bool grounded = false;
     w.resolveCapsule(m.pos, siege ? .65f : .4f, siege ? 1.7f : 1.3f, normal, grounded);

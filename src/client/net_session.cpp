@@ -261,6 +261,7 @@ class NetSession final : public NetSessionBase {
       const InputCmd& cmd = inputs[(n + 1) % 64].cmd;
       u32 t = latest + n - first + 1;
       stepMovement(predicted, cmd, moveParamsFor(h, t), w, t, DT);
+      slideRoundStructures(predicted.pos, predicted.vel, moveParamsFor(h, t).radius, b_);
     }
     correction *= std::exp(-float(dt) * .018f);
     if (predicting && advanced) {

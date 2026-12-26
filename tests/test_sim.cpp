@@ -46,6 +46,28 @@ InputCmd aim(const Sim& sim, int slot) {
   return c;
 }
 } // namespace
+TEST(sim_towers_are_solid) {
+  Sim sim;
+  sim.init({});
+  const Structure& tower = sim.s.structures[0];
+  Vec3 pos = tower.pos + Vec3{-6, 0, 0}, vel{7, 0, 0};
+  float closest = 100;
+  for (int i = 0; i < 90; i++) {
+    vel.x += (7 - vel.x) * .4f;
+    pos += vel * DT;
+    slideRoundStructures(pos, vel, .45f, sim.s);
+    closest = std::min(closest, distXZ(pos, tower.pos));
+  }
+  CHECK(closest > 1.8f);
+  CHECK(pos.x > tower.pos.x + 3);  // slid round rather than sticking
+  pos = sim.s.structures[2].pos + Vec3{-3, 0, 0};
+  vel = {7, 0, 0};
+  for (int i = 0; i < 60; i++) {
+    pos += vel * DT;
+    slideRoundStructures(pos, vel, .8f, sim.s);
+  }
+  CHECK(pos.x > sim.s.structures[2].pos.x + 5);  // the portal is open
+}
 TEST(sim_replay_and_timing) {
   auto run = [](unsigned seed) {
     auto sim = std::make_unique<Sim>();

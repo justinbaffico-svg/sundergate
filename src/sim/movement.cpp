@@ -122,4 +122,34 @@ void stepMovement(MoveState& m, const InputCmd& in, const MoveParams& p, const W
     m.vel.z *= .25f;
   }
 }
+
+void slideRoundStructures(Vec3& pos, Vec3& vel, float radius, const MatchState& s) {
+  auto post = [&](Vec3 c, float r, float top) {
+    if (pos.y > c.y + top) return;
+    Vec3 d{pos.x - c.x, 0, pos.z - c.z};
+    float reach = r + radius, l = length(d);
+    if (l >= reach) return;
+    Vec3 n = l > .01f ? d / l : Vec3{0, 0, 1};
+    pos.x = c.x + n.x * reach;
+    pos.z = c.z + n.z * reach;
+    float into = n.x * vel.x + n.z * vel.z;
+    if (into >= 0) return;
+    vel.x -= n.x * into;
+    vel.z -= n.z * into;
+    // Turn a head-on bump into a sidestep so nobody stalls against the middle of a tower.
+    Vec3 side{-n.z, 0, n.x};
+    float along = side.x * vel.x + side.z * vel.z;
+    float turn = -into * .7f * (along < 0 ? -1.f : 1.f);
+    vel.x += side.x * turn;
+    vel.z += side.z * turn;
+  };
+  for (const Structure& x : s.structures) {
+    if (!x.alive) continue;
+    if (x.type == SX_GATE) {
+      post(x.pos + Vec3{0, 0, 4.1f}, .9f, 9);
+      post(x.pos - Vec3{0, 0, 4.1f}, .9f, 9);
+    } else
+      post(x.pos, x.type == SX_OUTER ? 1.45f : 1.85f, 7);
+  }
+}
 } // namespace sg

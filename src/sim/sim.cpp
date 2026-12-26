@@ -241,6 +241,7 @@ void SimOps::heroStep(EntityId i) {
   if (h.kit == BRAKKA && h.castSlot == 3 && now < h.castUntil && now < m.dashUntil && now % 2 == 0)
     carve(from(i, 3), m.pos + up(1.55f) + m.dashVel * DT, 1.55f, normalize(m.dashVel));
   stepMovement(m, input, p, w, now, DT);
+  slideRoundStructures(m.pos, m.vel, p.radius, s);
   if (dash) {
     auto a = from(i, SLOT_DASH);
     h.readyAt[SLOT_DASH] = now + secs(7);
