@@ -1,0 +1,15 @@
+// Two real browsers play one complete co-op match, then a rematch. node tools/rematch_e2e.mjs URL [outDir]. Takes up to 21 minutes.
+import { chromium } from "playwright-core"; import fs from "node:fs";
+const [url, out = "shots/rematch"] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true }); let bad = 0;
+const b = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const mk = async n => { const p = await (await b.newContext({ viewport: { width: 960, height: 540 } })).newPage(); p.on("pageerror", e => { bad++; console.log(n, "pageerror", e.message); }); return p; };
+const A = await mk("host"), B = await mk("guest"), hud = p => p.evaluate(() => ({ state: gameState, t: lastHud.t, epoch: lastHud.epoch, score: lastHud.score, winner: lastHud.winner, fps: lastHud.fps, ping: lastHud.ping, me: lastHud.me?.i, humans: lastHud.heroes.filter(h => !h.bot).length }));
+await A.goto(url); await A.waitForFunction(() => globalThis.lastHud, null, { timeout: 90000 }); await A.locator("#btn-play-friends").click(); await A.locator("#lobby-player-name").fill("Host Player"); await A.locator("#btn-create-room").click(); await A.waitForURL(/room=[A-Z]{5}/, { timeout: 15000 });
+const code = new URL(A.url()).searchParams.get("room"); await B.goto(`${url}/?room=${code}`); await B.waitForFunction(() => globalThis.lastHud, null, { timeout: 90000 }); await B.locator("#lobby-player-name").fill("Guest Player"); await B.locator("#lobby-join-form button").click(); await B.waitForTimeout(2000);
+const start = () => A.locator("#btn-lobby-start").click(); await start(); await A.waitForFunction(() => gameState === "playing", null, { timeout: 20000 });
+const seen = new Set(); let lastT = -1, stalls = 0; const t0 = Date.now();
+for (;;) { await A.waitForTimeout(15000); const [x, y] = [await hud(A), await hud(B)]; if (!seen.has(x.epoch)) { seen.add(x.epoch); console.log("epoch", x.epoch, JSON.stringify(x), "guest t", y.t); await A.screenshot({ path: `${out}/epoch-${x.epoch}.png` }); }
+  if (x.state === "ended" && y.state === "ended") { console.log("ended", JSON.stringify(x), JSON.stringify(y)); break; } if (x.t === lastT && x.state !== "ended") stalls++; lastT = x.t; if (Math.abs(x.t - y.t) > 1.5) { bad++; console.log("drift", x.t, y.t); } if (stalls > 2 || Date.now() - t0 > 22 * 60000) { bad++; console.log("stalled or never ended", JSON.stringify(x)); break; } }
+await A.waitForTimeout(2500); await A.screenshot({ path: `${out}/end-host.png` }); await B.screenshot({ path: `${out}/end-guest.png` });
+await A.getByRole("button", { name: /play again/i }).first().click(); await A.waitForTimeout(3000); await A.screenshot({ path: `${out}/lobby-again.png` }); await start(); await A.waitForFunction(() => gameState === "playing" && lastHud.t < 60, null, { timeout: 20000 }); await A.waitForTimeout(12000);
+const [x, y] = [await hud(A), await hud(B)]; console.log("rematch", JSON.stringify(x), JSON.stringify(y)); if (x.humans !== 2 || y.state !== "playing" || x.score[0] + x.score[1] > 6) bad++; await b.close(); console.log(bad ? "FAILED" : "PASSED"); process.exit(bad ? 1 : 0);
