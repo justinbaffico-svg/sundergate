@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Sundergate VFX lab</title>
+<style>body{margin:0;background:#0b0c10;color:#ddd;font:13px system-ui}canvas{display:block;width:100vw;height:auto}#ui{padding:8px;display:flex;gap:8px;flex-wrap:wrap}select,button,input{background:#1b1e27;color:#eee;border:1px solid #39404f;padding:4px 8px}</style>
+<canvas id="game"></canvas><div id="ui"></div>
+<script type="module">
+// Live: open with ?kit=8&slot=4 (loops). Keys: kit slot sub ground(0 grass 1 snow 2 basalt 3 sand) epoch foe boom=R misc=0..4 ev=EventType sunder status overlay pile quality w h cx cy cz tx ty tz
+import create from "./vfx_lab.js";
+const Q = new URLSearchParams(location.search), W = +(Q.get("w") || 1280), H = +(Q.get("h") || 720);
+game.width = W; game.height = H; const M = globalThis.M = await create({ canvas: game, locateFile: f => "./" + f });
+if (!M._lab_init(W, H, +(Q.get("quality") || 2))) throw Error("no webgl2");
+const set = o => { M.ccall("lab_param", null, ["string", "number"], ["reset", 0]); for (const [k, v] of o) M.ccall("lab_param", null, ["string", "number"], [k, +v]); M._lab_setup(); };
+// One effect at several times, tiled into a single image.
+globalThis.sheet = (qs, times, cols, scale) => { const w = Math.round(W * scale), h = Math.round(H * scale), c = document.createElement("canvas"); cols = Math.min(cols, times.length); c.width = w * cols; c.height = h * Math.ceil(times.length / cols); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; set(new URLSearchParams(qs)); g.font = "14px system-ui";
+  times.forEach((t, i) => { M._lab_to(t); const x = i % cols * w, y = Math.floor(i / cols) * h; g.drawImage(game, x, y, w, h); g.fillStyle = "#000a"; g.fillRect(x, y, 50, 18); g.fillStyle = "#fff"; g.fillText(t.toFixed(2) + "s", x + 5, y + 14); }); return c.toDataURL("image/png"); };
+globalThis.bench = (qs, warm, frames) => { set(new URLSearchParams(qs)); const px = new Uint8Array(4), gl = game.getContext("webgl2"); const run = n => { for (let i = 0; i < n; i++) M._lab_step(1 / 60); }; run(warm); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); M._lab_ms(0); const a = performance.now(); run(frames); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const total = (performance.now() - a) / frames; M._lab_ms(1); return total; };
+globalThis.ready = 1;
+if (!Q.has("shot")) { set(Q); const len = +(Q.get("len") || 5); let last = 0, t = 0; requestAnimationFrame(function f(n) { const dt = Math.min(.05, (n - last) / 1000); last = n; t += dt; if (t > len) { t = 0; M._lab_setup(); } M._lab_step(dt); requestAnimationFrame(f); }); }
+</script>
