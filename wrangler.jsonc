@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sundergate",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "routes": [{ "pattern": "sundergate.baffico.me", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
+  // sg_server is generated for both Node benchmarks and Workers. Elide the
+  // Node environment branch and its filesystem imports in the Worker bundle.
+  "define": { "globalThis.process": "undefined" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "REGISTRY", "class_name": "Registry" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Registry"] }]
+}
