@@ -1,15 +1,28 @@
 // Every number worth balancing for the bots. Ability hints start from docs/DESIGN.md; `sg_headless --probe` prints what
 // the sim really does (projectile speeds, defined ranges) next to these so they can be corrected.
 #include "sim/bot_internal.h"
+#include <cstring>
 
 namespace sg::bot {
 //                       react think  cast   gap  err floor settle lead turn accel  disc dodge focus judge strafe uptime
-const Skill kSkill[4] = {{.45f, .50f, .40f, 1.2f, 8.5f, .45f, 1.5f, .45f, 4.5f, 30.f, .25f, .12f, .20f, .30f, .35f, .62f},
-                         {.31f, .33f, .23f, .65f, 5.0f, .36f, 1.0f, .72f, 7.0f, 55.f, .55f, .38f, .50f, .60f, .65f, .85f},
-                         {.20f, .20f, .13f, .30f, 2.8f, .28f, .70f, .90f, 10.f, 90.f, .80f, .65f, .80f, .85f, .85f, .96f},
-                         {.12f, .13f, .07f, .12f, 1.5f, .20f, .45f, 1.0f, 14.f, 140.f, 1.f, .88f, 1.f, 1.f, 1.f, 1.f}};
+Skill kSkill[4] = {{.45f, .50f, .42f, 1.4f, 9.0f, .50f, 1.6f, .40f, 4.5f, 30.f, .20f, .10f, .20f, .30f, .30f, .50f},
+                   {.31f, .33f, .25f, .85f, 6.5f, .42f, 1.1f, .60f, 7.0f, 55.f, .50f, .35f, .50f, .60f, .60f, .70f},
+                   {.20f, .20f, .14f, .40f, 3.6f, .32f, .75f, .85f, 10.f, 90.f, .78f, .62f, .80f, .85f, .85f, .87f},
+                   {.12f, .13f, .07f, .10f, 1.4f, .20f, .45f, 1.0f, 14.f, 140.f, 1.f, .90f, 1.f, 1.f, 1.f, 1.f}};
 
-const Rules kRules;
+Rules kRules[4];
+
+float* knob(int difficulty, const char* name) {
+  if (difficulty < 0 || difficulty > 3) return nullptr;
+  Skill& s = kSkill[difficulty]; Rules& r = kRules[difficulty];
+#define KNOB(o, f) if (!std::strcmp(name, #f)) return &o.f;
+  KNOB(s, reaction) KNOB(s, thinkEvery) KNOB(s, castEvery) KNOB(s, castGap) KNOB(s, aimErr) KNOB(s, aimFloor) KNOB(s, aimSettle) KNOB(s, lead)
+  KNOB(s, turnRate) KNOB(s, turnAccel) KNOB(s, discipline) KNOB(s, dodge) KNOB(s, focus) KNOB(s, judgement) KNOB(s, strafe) KNOB(s, uptime)
+  KNOB(r, towerRange) KNOB(r, towerStrength) KNOB(r, dashDist) KNOB(r, hopMax) KNOB(r, jumpUp) KNOB(r, pitY) KNOB(r, contactRange) KNOB(r, engageAt)
+  KNOB(r, engageDrop) KNOB(r, retreatAt) KNOB(r, retreatDrop) KNOB(r, boldPerSec) KNOB(r, retreatHp) KNOB(r, reliefHp) KNOB(r, homeHp) KNOB(r, castThreshold) KNOB(r, spacing) KNOB(r, experiment)
+#undef KNOB
+  return nullptr;
+}
 
 // ideal depth melee pusher squish dive | {range, radius, speed, windup} for B 1 2 3 U
 const KitHint kKit[NUM_HERO_KITS] = {

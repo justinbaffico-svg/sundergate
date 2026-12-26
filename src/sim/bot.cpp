@@ -51,6 +51,7 @@ Vec3 leadPoint(const Ctx& c, EntityId e, const AbHint& h, bool ground) {
   t = std::min(t, 1.8f);
   // Nobody runs in a straight line for long: trust the velocity less the further ahead we look.
   float trust = c.sk.lead * (t < .8f ? 1.f : .8f / t + .2f * (1 - .8f / t));
+  if (e == c.m.track) { Vec3 now = entityVel(c.s, e); float v2 = now.x * now.x + now.z * now.z; if (v2 > 1) trust *= clamp((now.x * v.x + now.z * v.z) / v2, .35f, 1.f); }   // and less if it has been weaving
   Vec3 q = p + Vec3{v.x, 0, v.z} * (t * trust);
   bool air = isHero(e) && !c.s.heroes[e].mv.grounded;
   if (air) {
@@ -113,11 +114,12 @@ void perceive(Ctx& c) {
   m.los = u8((m.los & ~(1 << e)) | (clear << e));
 }
 
-/// Low-passed target velocity: juking beats slow reactions because the lead is computed from stale movement.
+/// Averaged target velocity. Someone running gets led in full; someone dancing on the spot averages out to little,
+/// which is right: a snappy estimate chases every sidestep and misses (self-play agrees).
 void trackTarget(Ctx& c, EntityId e) {
   Mem& m = c.m; Vec3 v = entityVel(c.s, e);
   if (m.track != e) { m.track = e; m.trackTick = c.tick; m.trackVel = v * (.35f * c.sk.lead); }
-  m.trackVel += (v - m.trackVel) * damp(1.6f / c.sk.reaction, DT);
+  m.trackVel += (v - m.trackVel) * damp(std::min(3.f, 1.4f / c.sk.reaction), DT);
 }
 
 bool canAct(const Hero& h, u32 tick) { return !hasStatus(h, ST_STUN, tick); }
@@ -180,7 +182,7 @@ void fireBasic(Ctx& c, InputCmd& cmd, Vec3 goal, float off) {
 void think(Ctx& c, InputCmd& cmd) {
   Mem& m = c.m; const u32 t = c.tick, id = u32(c.i);
   perceive(c); senseThreats(c);
-  if ((t + c.team * 3u) % kRules.planTicks == 0 || !m.stanceTick) teamPlan(c);
+  if ((t + c.team * 3u) % PLAN_TICKS == 0 || !m.stanceTick) teamPlan(c);
 
   bool alive = true;
   if (m.target != ID_NONE) entityPos(c.s, m.target, &alive);
@@ -204,7 +206,7 @@ void think(Ctx& c, InputCmd& cmd) {
   if (m.pendSlot == NONE8 && !busy && t >= m.nextCast && (t + id * 3) % castEvery == 0) {
     Cast best; considerAbilities(c, best);
     // Low discipline misjudges how good an idea is, in both directions.
-    if (best.slot != NONE8 && best.u + c.rng.range(-.35f, .3f) * (1 - c.sk.discipline) > kRules.castThreshold) {
+    if (best.slot != NONE8 && best.u + c.rng.range(-.35f, .3f) * (1 - c.sk.discipline) > c.r.castThreshold) {
       m.pendSlot = best.slot; m.pendFlags = best.flags; m.pendTgt = best.tgt; m.pendAt = best.at; m.pendUntil = t + secs(.9f);
     }
   }
@@ -267,7 +269,7 @@ InputCmd botThink(const MatchState& s, const World& w, int hero, int difficulty,
   m.lastTick = s.tick;
   const u8 team = me.team == RED ? RED : BLUE;
   const int kit = me.kit < NUM_HERO_KITS ? me.kit : 0;
-  Ctx c{s, w, m, rng, hero, me, kSkill[clamp(difficulty, 0, 3)], kKit[kit], s.tick, team, teamDir(team), team == BLUE ? 0 : TEAM_SIZE, team == BLUE ? TEAM_SIZE : 0,
+  Ctx c{s, w, m, rng, hero, me, kSkill[clamp(difficulty, 0, 3)], kRules[clamp(difficulty, 0, 3)], kKit[kit], s.tick, team, teamDir(team), team == BLUE ? 0 : TEAM_SIZE, team == BLUE ? TEAM_SIZE : 0,
         me.mv.pos, me.mv.pos + Vec3{0, heroDef(kit).height * .8f, 0}, hpFrac(me)};
 
   cardChoice(c, cmd);

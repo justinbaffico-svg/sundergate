@@ -31,8 +31,8 @@ void teamPlan(Ctx& c) {
     aliveO++; mostForward = std::max(mostForward, c.lane(h.mv.pos));
     for (int e = 0; e < TEAM_SIZE; e++) {
       const Hero& o = s.heroes[c.foe0 + e]; if (!o.alive || hasStatus(o, ST_INVISIBLE, t)) continue;
-      float d = distXZ(h.mv.pos, o.mv.pos); if (d > kRules.contactRange) continue;
-      float w = 1.2f - d / kRules.contactRange; mid += (h.mv.pos + o.mv.pos) * (.5f * w); pairs += w;
+      float d = distXZ(h.mv.pos, o.mv.pos); if (d > c.r.contactRange) continue;
+      float w = 1.2f - d / c.r.contactRange; mid += (h.mv.pos + o.mv.pos) * (.5f * w); pairs += w;
       if (!h.isBot && d < 14 && (hitBySide(s, o, c.ally0, 2) || hitBySide(s, h, c.foe0, 2))) human = true;
     }
   }
@@ -44,8 +44,8 @@ void teamPlan(Ctx& c) {
   for (const Minion& mn : s.minions) {
     if (!mn.alive) continue;
     float x = c.lane(mn.pos);
-    if (mn.team == c.team) { nO++; waveO = std::max(waveO, x); atTower += theirs && x > theirsX - kRules.towerRange + 1; }
-    else { nT++; waveT = std::min(waveT, x); atUs += x < oursX + kRules.towerRange - 1; }
+    if (mn.team == c.team) { nO++; waveO = std::max(waveO, x); atTower += theirs && x > theirsX - c.r.towerRange + 1; }
+    else { nT++; waveT = std::min(waveT, x); atUs += x < oursX + c.r.towerRange - 1; }
   }
 
   float sO = .001f, sT = .001f, foeX = 0, foeW = 0, foeFront = 90;
@@ -58,8 +58,8 @@ void teamPlan(Ctx& c) {
   foeX = foeW > 0 ? foeX / foeW : 40;
   if (contact) {
     float x = c.lane(mid);
-    if (theirs && x > theirsX - kRules.towerRange && atTower < 2) sT += kRules.towerStrength;
-    if (ours && x < oursX + kRules.towerRange && atUs < 2) sO += kRules.towerStrength;
+    if (theirs && x > theirsX - c.r.towerRange && atTower < 2) sT += c.r.towerStrength;
+    if (ours && x < oursX + c.r.towerRange && atUs < 2) sO += c.r.towerStrength;
   }
   m.adv = contact ? lerp(m.adv, sO / (sO + sT), .4f) : sO / (sO + sT);   // smoothed: one hit should not flip the plan
   const float adv = m.adv;
@@ -67,6 +67,7 @@ void teamPlan(Ctx& c) {
   // May we walk under their tower?
   float towerHp = theirs ? theirs->hp / std::max(1.f, theirs->maxHp) : 0;
   bool dive = !theirs || atTower >= 2 || (aliveT <= 1 && aliveO >= 3) || (aliveO - aliveT >= 3) || (towerHp < .12f && adv > .45f) || (contact && adv > .70f && aliveO >= 3);
+  if (theirs && theirs->vulnerable) dive = dive || (atTower >= 1 && adv > .48f) || (s.suddenDeath && aliveO >= aliveT) || aliveO - aliveT >= 2;
   m.dive = dive;
 
   // Focus: who can we all reach, who dies fastest, who is hurting our friends.
@@ -94,25 +95,28 @@ void teamPlan(Ctx& c) {
 
   // Stance, with hysteresis and growing impatience so nobody stares across the lane for long.
   float waiting = m.stance == STANCE_HOLD ? std::min((t - m.stanceTick) * DT, 8.f) : 0;
-  float at = kRules.engageAt - kRules.boldPerSec * waiting - (human ? .08f : 0.f) - (s.suddenDeath ? .03f : 0.f);
+  float at = c.r.engageAt - c.r.boldPerSec * waiting - (human ? .08f : 0.f) - (s.suddenDeath ? .03f : 0.f);
   const Structure& gate = s.structures[c.team * 3 + 2];
   bool lastStand = gate.alive && gate.vulnerable && contact && c.lane(mid) < -52;
   bool defend = ours && ours->vulnerable && ((contact && c.lane(mid) < oursX + 14) || atUs >= 3);
   bool titan = s.titan.alive && s.titan.team != c.team;
   u8 was = m.stance, want;
-  if (contact) {
-    if (adv > (was == STANCE_ENGAGE ? at - kRules.engageDrop : at)) want = STANCE_ENGAGE;
+  // Kills are only worth what they knock down: with the numbers and a structure in reach, stop chasing.
+  bool cash = theirs && theirs->vulnerable && dive && aliveO - aliveT >= 2 && mostForward > theirsX - 30 && !lastStand;
+  if (cash) want = STANCE_PUSH;
+  else if (contact) {
+    if (adv > (was == STANCE_ENGAGE ? at - c.r.engageDrop : at)) want = STANCE_ENGAGE;
     else if (defend || lastStand) want = STANCE_DEFEND;
-    else if (adv < (was == STANCE_RETREAT ? kRules.retreatAt + kRules.retreatDrop : kRules.retreatAt)) want = STANCE_RETREAT;
+    else if (adv < (was == STANCE_RETREAT ? c.r.retreatAt + c.r.retreatDrop : c.r.retreatAt)) want = STANCE_RETREAT;
     else want = STANCE_HOLD;
   } else if (defend) want = STANCE_DEFEND;
   else if (titan && aliveO >= 3 && std::fabs(s.titan.pos.x) < 60 && (s.titan.team == NEUTRAL ? c.lane(s.titan.pos) < theirsX - 6 : c.lane(s.titan.pos) < 30)) want = STANCE_TITAN;
-  else if (aliveO + 1 >= aliveT || waveO > 0) want = STANCE_PUSH;
+  else if (aliveO + 1 >= aliveT || s.suddenDeath) want = STANCE_PUSH;
   else want = STANCE_HOLD;
-  if (want == was || t - m.stanceTick > secs(1.6f) || want == STANCE_DEFEND || (want == STANCE_RETREAT && adv < kRules.retreatAt - .08f)) go(m, want, t);
+  if (want == was || t - m.stanceTick > secs(1.6f) || want == STANCE_DEFEND || (want == STANCE_ENGAGE && adv > at + .12f) || (want == STANCE_RETREAT && adv < c.r.retreatAt - .08f)) go(m, want, t);
 
   // Front line the formation hangs from, in lane metres.
-  float limit = theirsX - kRules.towerRange - 1.5f, meet;
+  float limit = theirsX - c.r.towerRange - 1.5f, meet;
   if (nO && nT) meet = (waveO + waveT) * .5f; else if (nO) meet = waveO + 1; else if (nT) meet = waveT - 4; else meet = (oursX + theirsX) * .5f;
   float a;
   switch (m.stance) {
@@ -120,7 +124,7 @@ void teamPlan(Ctx& c) {
     case STANCE_RETREAT: a = std::max(oursX + 2, std::min(foeFront - 26, mostForward - 6)); break;
     case STANCE_DEFEND: a = std::max(oursX + 3, contact ? foeFront - 8 : oursX + 3); break;
     case STANCE_TITAN: a = c.lane(s.titan.pos) - 6; break;
-    case STANCE_PUSH: a = dive && atTower >= 1 ? theirsX - 5 : nO ? waveO + 1 : dive ? theirsX - 5 : meet; break;
+    case STANCE_PUSH: a = dive && (atTower >= 1 || cash) ? theirsX - 5 : nO ? waveO + 1 : dive ? theirsX - 5 : meet; break;
     default: a = contact ? std::min(meet - 2, foeFront - 11) : meet - 3; break;
   }
   if (!dive) a = std::min(a, limit);
@@ -136,7 +140,8 @@ void chooseTarget(Ctx& c) {
     const Hero& o = c.foe(e); float d = c.ed[e];
     if (hasStatus(o, ST_UNTARGETABLE, c.tick)) continue;
     float v = 1 - smoothstep(reach * .6f, reach + 14, d);
-    v += c.sk.focus * (m.focus == e ? .8f : 0.f);
+    if (m.focus == e) v += c.sk.focus * (d < reach + 5 ? .45f : .15f);     // help with the called target when I can reach it
+    v += (1 - c.sk.focus) * .5f * (float(hash32(c.tick / 100 * 40 + u32(c.i) * 7 + u32(e)) % 100) * .01f - .5f);   // everyone has their own idea of who matters
     v += c.sk.judgement * ((1 - hpFrac(o)) * .5f + c.k.dive * c.k.ab[0].range / std::max(4.f, d) * kKit[o.kit % NUM_HERO_KITS].squish * .4f);
     if (isCcd(o, c.tick)) v += .3f * c.sk.discipline;
     if (c.los(e)) v += .2f;
@@ -186,7 +191,7 @@ void chooseMode(Ctx& c) {
   u[MODE_HOLD] = engage ? .30f : m.stance == STANCE_RETREAT ? .55f : .45f;
 
   // Leave when hurt, sooner if outnumbered, never forever: pressure off means back to work.
-  float need = saturate((kRules.retreatHp + .15f * unit8(m.patience) - c.hpF) / kRules.retreatHp), press = 0;
+  float need = saturate((c.r.retreatHp + .15f * unit8(m.patience) - c.hpF) / c.r.retreatHp), press = 0;
   for (int e = 0; e < TEAM_SIZE; e++) if (c.vis[e]) press = std::max(press, 1 - smoothstep(12, 24, c.ed[e]));
   if (c.tick - c.me.lastHitTick < secs(1.5f) && c.me.lastHitTick) press = std::max(press, .8f);
 
@@ -198,18 +203,22 @@ void chooseMode(Ctx& c) {
     v += (c.adv - .5f) * .7f * J;
     if (!m.dive && c.lane(o.mv.pos) > m.anchor + 10 && !engage) v -= .15f;
     v -= need * .5f * J * (hpFrac(o) < c.hpF * .7f ? .4f : 1.f);     // hurt, but not if they are worse off
+    {   // walk in with the others, not ahead of them
+      int crowd = foesNear(c, o.mv.pos, 9) - 1; for (int a = 0; a < TEAM_SIZE; a++) { const Hero& h = s.heroes[c.ally0 + a]; crowd -= c.ally0 + a != c.i && h.alive && distXZ(h.mv.pos, o.mv.pos) < (c.k.melee ? 12.f : 24.f); }
+      if (crowd > 0 && d > 5) v -= (c.k.melee ? .16f : .08f) * std::min(crowd, 3) * J;
+    }
     u[MODE_FIGHT] = v;
   }
 
   float back = need * 1.15f + std::max(0.f, .46f - c.adv) * 2.2f + (m.stance == STANCE_RETREAT ? .45f : 0.f) - agg * .2f;
-  if (m.mode == MODE_RETREAT && c.hpF < kRules.reliefHp) back += .18f;
+  if (m.mode == MODE_RETREAT && c.hpF < c.r.reliefHp) back += .18f;
   u[MODE_RETREAT] = back * lerp(.4f, 1.15f, J) * (.25f + .75f * press);
   if (m.stance == STANCE_DEFEND && c.lane(c.pos) < -58) u[MODE_RETREAT] *= .5f;   // nowhere left to run
 
   if (const Structure* x = front(s, u8(1 - c.team)); x && x->vulnerable && m.dive) {
     float d = distXZ(x->pos, c.pos);
     int close = foesNear(c, c.pos, 11);
-    u[MODE_SIEGE] = (.82f + .25f * (1 - x->hp / std::max(1.f, x->maxHp))) * (1 - smoothstep(24, 44, d)) + (m.stance == STANCE_PUSH ? .1f : 0.f) - .2f * close - need * .4f * J;
+    u[MODE_SIEGE] = (.82f + .25f * (1 - x->hp / std::max(1.f, x->maxHp))) * (1 - smoothstep(24, 44, d)) + (m.stance == STANCE_PUSH ? .1f : 0.f) - .13f * close - need * .4f * J;
   }
 
   int near = 0; for (const Minion& mn : s.minions) near += mn.alive && mn.team != c.team && distXZ(mn.pos, c.pos) < 15 && (m.dive || c.lane(mn.pos) < m.anchor + 7);
@@ -229,8 +238,8 @@ void chooseMode(Ctx& c) {
 
   // The spawn platform heals. Worth the walk only when badly hurt and nobody is on my heels; once there, finish the job.
   float base = distXZ(c.pos, {-80 * c.f, 0, 0});
-  if (c.hpF < .92f && (base < 9 || c.hpF < kRules.homeHp || (m.mode == MODE_HOME && c.hpF < .6f)))
-    u[MODE_HOME] = (base < 9 ? .95f : .35f + (kRules.homeHp + .3f - c.hpF) * 1.1f * J + (base < 34 ? .15f : 0.f)) - (m.stance == STANCE_ENGAGE && base > 40 ? .1f : 0.f);
+  if (c.hpF < .92f && (base < 9 || c.hpF < c.r.homeHp || (m.mode == MODE_HOME && c.hpF < .6f)))
+    u[MODE_HOME] = (base < 9 ? .95f : .35f + (c.r.homeHp + .3f - c.hpF) * 1.1f * J + (base < 34 ? .15f : 0.f)) - (m.stance == STANCE_ENGAGE && base > 40 ? .1f : 0.f);
 
   if (s.titan.alive && s.titan.team != c.team) {
     float d = distXZ(s.titan.pos, c.pos), last = 1 - s.titan.hp / std::max(1.f, s.titan.maxHp);

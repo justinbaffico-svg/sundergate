@@ -24,7 +24,7 @@ struct Skill {
   float strafe;        ///< 0..1 footwork while fighting
   float uptime;        ///< 0..1 fraction of time the trigger is held when it could be
 };
-extern const Skill kSkill[4];
+extern Skill kSkill[4];   ///< constant in the game; only tools/headless.cpp --set writes it, before any match
 
 /// What the bot assumes about an ability. speed 0 = instant; windup = s from press to effect at the target.
 struct AbHint { float range, radius, speed, windup; };
@@ -39,14 +39,17 @@ struct KitHint {
 };
 extern const KitHint kKit[NUM_HERO_KITS];
 
-/// World and team-level constants.
+/// Team and world judgement. One copy per difficulty so self-play can pit two rule sets against each other.
 struct Rules {
   float towerRange = 16, towerStrength = .9f, dashDist = 5.f, hopMax = 3.3f, jumpUp = 1.6f, pitY = -1.7f, contactRange = 28;
   float engageAt = .53f, engageDrop = .08f, retreatAt = .38f, retreatDrop = .08f, boldPerSec = .012f;
-  float retreatHp = .40f, reliefHp = .62f, homeHp = .30f, castThreshold = .5f;
-  u32 planTicks = 6, pathTicks = 5;
+  float retreatHp = .40f, reliefHp = .62f, homeHp = .30f, castThreshold = .5f, spacing = 1.1f;   ///< spacing scales the ranged kits' ideal distance
+  float experiment = 0;   ///< spare knob: gate a code change on it, then A/B it in self-play with --set D.experiment=1
 };
-extern const Rules kRules;
+constexpr u32 PLAN_TICKS = 6, PATH_TICKS = 5;
+extern Rules kRules[4];
+/// name = "focus" or "towerRange"; value or nullptr if there is no such knob.
+float* knob(int difficulty, const char* name);
 
 /// Optional per-augment override: extra score by role. Fill in once ids exist; anything absent uses keywords + rarity.
 struct AugHint { const char* id; float tank, melee, ranged, support; };
@@ -72,7 +75,7 @@ struct Mem {
   u32 trackTick = 0; Vec3 trackVel;
   u8 pendSlot = NONE8, pendFlags = 0, trapped = 0; i8 side = 1; u32 pendUntil = 0, nextCast = 0; Vec3 pendAt;
   u32 strafeUntil = 0; float strafe = 1;
-  u32 hopUntil = 0; float hopX = 0, hopZ = 0;
+  u32 hopUntil = 0; float hopX = 0, hopZ = 0, moveX = 0, moveZ = 0;               ///< last footing, so detours and wobbles do not flicker
   float pathX = 0, pathZ = 0; i8 edgeX = 0, edgeZ = 0;           ///< cached path step, and push away from nearby drops
   float stuckX = 0, stuckZ = 0; u32 stuckTick = 0; u16 wantTicks = 0, prevButtons = 0;
   u32 offerTick = 0, sideUntil = 0, relicOff = 0;
@@ -87,7 +90,7 @@ struct Cast { float u = 0; u8 slot = NONE8, flags = 0; EntityId tgt = ID_NONE; V
 
 struct Ctx {
   const MatchState& s; const World& w; Mem& m; Rng& rng;
-  int i; const Hero& me; const Skill& sk; const KitHint& k;
+  int i; const Hero& me; const Skill& sk; const Rules& r; const KitHint& k;
   u32 tick; u8 team; float f; int ally0, foe0;      ///< f = lane sign, ally0/foe0 = first hero index of each side
   Vec3 pos, eye; float hpF;
   bool vis[TEAM_SIZE] = {}; Vec3 epos[TEAM_SIZE]; float ed[TEAM_SIZE] = {};  ///< noticed enemies, where they are believed to be
