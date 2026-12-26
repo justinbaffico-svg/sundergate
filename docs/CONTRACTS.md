@@ -15,7 +15,7 @@ If a contract is wrong or missing something, make the smallest additive change a
 | props | `assets/blender/props/**`, `assets/runtime/{minion,tower,gate,titan,turret,relic}*.glb` |
 | net | `src/net/**`, `src/server/**`, `src/client/net_session.cpp`, `server/**`, `wrangler.jsonc`, `tests/test_net.cpp`, `tools/net_*` |
 | ui | `web/**` except `web/js/audio.js` |
-| audio | `web/js/audio.js`, `tools/audio_lab.html` |
+| audio | `web/js/audio.js`, `tools/audio_lab.html`, `tools/audio_test.mjs` |
 | lead | `src/client/{main,camera,bridge,local_session}*`, `src/core/**`, `CMakeLists.txt`, `scripts/**`, `docs/**`, integration |
 
 CMake globs sources, so new files need no CMake edits.
