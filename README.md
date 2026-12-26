@@ -3,7 +3,7 @@
 A five-versus-five, one-lane, third-person hero brawler that runs in a browser. Every match is fought on a floating bridge you can
 blow to pieces, and as the match gets deeper the whole world shatters and is rebuilt as something nastier.
 
-**Play: https://sundergate.baffico.me**
+**Play: https://sundergate.baffico.me** · [About the project](https://baffico.me/projects/sundergate/)
 
 ![A fight in Genesis](docs/media/fight.jpg)
 
@@ -15,7 +15,8 @@ blow to pieces, and as the match gets deeper the whole world shatters and is reb
 | | |
 |---|---|
 | ![The Sundering](docs/media/sundering.jpg) | ![Inferno](docs/media/inferno.jpg) |
-| ![Hero select](docs/media/heroes.jpg) | ![On a phone](docs/media/phone.jpg) |
+| ![Ascension](docs/media/ascension.jpg) | ![On a phone](docs/media/phone.jpg) |
+| ![Hero select](docs/media/heroes.jpg) | |
 
 ## Controls
 
@@ -61,6 +62,6 @@ npx wrangler dev                                   # play at http://localhost:87
 npx wrangler deploy                                # change "name" and "routes" in wrangler.jsonc first
 ```
 
-[Design](docs/DESIGN.md) · [Module contracts](docs/CONTRACTS.md) · [Multiplayer server](server/README.md)
+[Design](docs/DESIGN.md) · [Module contracts](docs/CONTRACTS.md) · [Multiplayer server](server/README.md) · [Audio credits](assets/audio/CREDITS.md)
 
 Built with a team of AI coding agents (Claude, GPT and Gemini models).

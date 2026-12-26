@@ -507,7 +507,7 @@ export function createHud({
             const meta = STATUS_META[type];
             if (!meta) return "";
             const ico = STATUS_ICONS[meta.key] || "";
-            return `<span class="status-pill status-${meta.tone}">${ico}<span>${meta.label}</span><b>${Number(sec).toFixed(1)}s</b></span>`;
+            return `<span class="status-pill status-${meta.tone}">${ico}<span>${meta.label}</span>${Number(sec) < 90 ? `<b>${Number(sec).toFixed(1)}s</b>` : ""}</span>`;
           })
           .join("");
       }
