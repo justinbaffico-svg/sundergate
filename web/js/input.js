@@ -39,6 +39,7 @@ export function createInputController({
 
   // One-shot button pulses (for tap-to-attack, augment click, touch ping)
   let pulseButtons = 0;
+  let resetTouch;
 
   // Key rebinding hook
   let rebindCallback = null;
@@ -85,6 +86,7 @@ export function createInputController({
   }
 
   function syncTouchVisibility() {
+    if (!isPlaying() || isPaused()) resetGameplay();
     if (!touchLayer) return;
     const settings = getSettings();
     const wantTouch =
@@ -280,15 +282,23 @@ export function createInputController({
   }
 
   function onPointerLock() {
+    if (pointerLocked && document.pointerLockElement !== canvas) resetGameplay();
     pointerLocked = document.pointerLockElement === canvas;
     onPointerLockChange?.(pointerLocked);
   }
 
-  function onBlur() {
+  function resetGameplay() {
     keysDown.clear();
     mouseDown.clear();
     mouseDragLook = false;
-    if (tabHeld) {
+    lookAccumX = lookAccumY = tapAttackUntil = pulseButtons = 0;
+    resetTouch?.();
+  }
+
+  function onBlur() {
+    resetGameplay();
+    if (tabHeld || padScoreHeld) {
+      padScoreHeld = false;
       tabHeld = false;
       onScoreboardToggle(false);
     }
@@ -320,6 +330,14 @@ export function createInputController({
         stickKnob.style.transform = "translate3d(0, 0, 0)";
       }
     }
+
+    resetTouch = () => {
+      resetStick();
+      touchState.lookPointerId = touchState.firePointerId = null;
+      touchState.buttonPointers.clear();
+      touchState.buttons = 0;
+      for (const btn of actionBtns) btn.classList.remove("is-pressed");
+    };
 
     function updateStick(clientX, clientY) {
       const dx = clientX - touchState.stickOriginX;
@@ -366,6 +384,7 @@ export function createInputController({
       };
       stickZone.addEventListener("pointerup", endStick);
       stickZone.addEventListener("pointercancel", endStick);
+      stickZone.addEventListener("lostpointercapture", endStick);
     }
 
     if (lookZone) {
@@ -397,6 +416,7 @@ export function createInputController({
       };
       lookZone.addEventListener("pointerup", endLook);
       lookZone.addEventListener("pointercancel", endLook);
+      lookZone.addEventListener("lostpointercapture", endLook);
     }
 
     // Fire button with simultaneous aim-drag while held
@@ -435,6 +455,7 @@ export function createInputController({
       };
       fireBtn.addEventListener("pointerup", endFire);
       fireBtn.addEventListener("pointercancel", endFire);
+      fireBtn.addEventListener("lostpointercapture", endFire);
     }
 
     // Other thumb-arc ability buttons
@@ -464,6 +485,7 @@ export function createInputController({
       };
       btn.addEventListener("pointerup", endBtn);
       btn.addEventListener("pointercancel", endBtn);
+      btn.addEventListener("lostpointercapture", endBtn);
     }
 
     function recomputeTouchButtonMask() {
@@ -760,6 +782,7 @@ export function createInputController({
   window.addEventListener("mouseup", onMouseUp);
   window.addEventListener("mousemove", onMouseMove);
   window.addEventListener("blur", onBlur);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) onBlur(); });
   canvas?.addEventListener("contextmenu", (e) => {
     if (isPlaying()) e.preventDefault();
   });

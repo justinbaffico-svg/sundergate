@@ -79,6 +79,28 @@ try {
     });
   });
   assert.deepEqual(cards, [true, true, true]);
+  const controls = await page.evaluate(() => {
+    const btn = document.querySelector(".t-btn-ab1");
+    const stick = document.querySelector("#touch-stick-zone");
+    const look = document.querySelector("#touch-look-zone");
+    const emit = (el, type, id, x, y) =>
+      el.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y }));
+    emit(stick, "pointerdown", 1, 60, 200);
+    emit(stick, "pointermove", 1, 60, 130);
+    emit(look, "pointerdown", 2, 500, 180);
+    emit(look, "pointermove", 2, 518, 180);
+    emit(btn, "pointerdown", 3, 700, 300);
+    const [, forward, turn, , buttons] = frame();
+    dispatchEvent(new Event("blur"));
+    const blurred = frame().slice(0, 5);
+    const key = code => dispatchEvent(new KeyboardEvent("keydown", { code }));
+    key("KeyW");
+    key("Escape");
+    frame();
+    document.querySelector("#btn-pause-resume").click();
+    return { forward, turned: turn > 0, buttons, blurred, resumed: frame().slice(0, 5) };
+  });
+  assert.deepEqual(controls, { forward: 1, turned: true, buttons: 2, blurred: [0,0,0,0,0], resumed: [0,0,0,0,0] });
   console.log("Control checks passed");
 } finally {
   await browser.close();
