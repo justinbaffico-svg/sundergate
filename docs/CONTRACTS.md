@@ -71,7 +71,7 @@ Module: `dist/game/sundergate.js` exports `createSundergate(opts)` (MODULARIZE, 
 ```
 { t: matchSeconds, epoch, depth, sunder: 0..1, suddenDeath, phase, winner, fps, ping,
   score: [blue, red],
-  me: { i, kit, team, alive, respawn, hp, maxHp, shield, level, xp: 0..1, passive, kills, deaths, assists, streak,
+  me: { i, kit, team, auto (a bot is standing in for an idle player), alive, respawn, hp, maxHp, shield, level, xp: 0..1, passive, kills, deaths, assists, streak,
         cd: [6 x {left, total, charges}]  (slots B,1,2,3,U,dash; ultimate has total -1 while locked),
         status: [[type, secondsLeft]], augments: [ids], offer: [a,b,c] or null, offers: queued },
   heroes: [10 x {kit, team, bot, name, alive, respawn, hp: 0..1, level, k, d, a, dmg, terrain, healed, ringOuts, x, z}],

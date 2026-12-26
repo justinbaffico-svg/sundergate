@@ -78,7 +78,7 @@ void buildActors() {
     if (!h.alive && age(h.animTick) > 4.f) continue;
     ActorView a; a.id = heroId(i); a.model = h.kit; a.team = h.team; a.anim = h.anim; a.animTime = age(h.animTick);
     a.pos = blend(q.mv.pos, h.mv.pos, t); a.yaw = lerpAngle(q.mv.yaw, h.mv.yaw, t); a.pitch = h.mv.pitch; Vec3 v = h.mv.vel;
-    if (i == me && h.alive) { MoveState m = C.session->localMove(); a.pos = m.pos; a.yaw = C.rig.yaw; a.pitch = C.rig.pitch; v = m.vel; a.flags |= AF_LOCAL; }
+    if (i == me && h.alive) { MoveState m = C.session->localMove(); a.pos = m.pos; if (!h.isBot) { a.yaw = C.rig.yaw; a.pitch = C.rig.pitch; } v = m.vel; a.flags |= AF_LOCAL; }
     a.moveSpeed = std::sqrt(v.x * v.x + v.z * v.z); a.moveYaw = a.moveSpeed > .1f ? yawOf(v) : a.yaw;
     a.hp = h.hp / h.maxHp; a.shield = h.shield / h.maxHp; a.hitFlash = C.flash[i]; a.height = heroDef(h.kit).height; a.level = h.level;
     a.label = C.names[i].empty() ? heroDef(h.kit).name : C.names[i].c_str();
@@ -159,8 +159,8 @@ void sendHud() {
           s.seconds(), s.epoch, s.depth, C.frame.sunder, s.suddenDeath, s.phase, s.winner, C.fps, C.session->pingMs(), s.teamKills[0], s.teamKills[1]);
   if (me >= 0) {
     const Hero& h = s.heroes[me];
-    appendf(",\"me\":{\"i\":%d,\"kit\":%d,\"team\":%d,\"alive\":%d,\"respawn\":%.1f,\"hp\":%.0f,\"maxHp\":%.0f,\"shield\":%.0f,\"level\":%d,\"xp\":%.3f,\"passive\":%.2f,\"kills\":%d,\"deaths\":%d,\"assists\":%d,\"streak\":%d,\"cd\":[",
-            me, h.kit, h.team, h.alive, left(h.respawnAt), h.hp, h.maxHp, h.shield, h.level, saturate(h.xp / std::max(1.f, h.xpNext)), h.passive, h.kills, h.deaths, h.assists, h.streak);
+    appendf(",\"me\":{\"i\":%d,\"kit\":%d,\"team\":%d,\"auto\":%d,\"alive\":%d,\"respawn\":%.1f,\"hp\":%.0f,\"maxHp\":%.0f,\"shield\":%.0f,\"level\":%d,\"xp\":%.3f,\"passive\":%.2f,\"kills\":%d,\"deaths\":%d,\"assists\":%d,\"streak\":%d,\"cd\":[",
+            me, h.kit, h.team, h.isBot, h.alive, left(h.respawnAt), h.hp, h.maxHp, h.shield, h.level, saturate(h.xp / std::max(1.f, h.xpNext)), h.passive, h.kills, h.deaths, h.assists, h.streak);
     for (int i = 0; i < SLOT_COUNT; i++) appendf("%s{\"left\":%.2f,\"total\":%.2f,\"charges\":%d}", i ? "," : "", left(h.readyAt[i]), (i == SLOT_ULT && h.level < 5) ? -1.f : h.cdTicks[i] * DT, h.charges[i]);
     appendf("],\"status\":["); bool f = true;
     for (const Status& st : h.status) if (st.type && st.until > s.tick) { appendf("%s[%d,%.1f]", f ? "" : ",", st.type, left(st.until)); f = false; }

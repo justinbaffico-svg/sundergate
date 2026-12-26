@@ -52,6 +52,7 @@ void Sim::init(const MatchConfig& cfg) {
     memory_[i] = {};
     prevButtons_[i] = 0;
     in_[i] = {};
+    idle_[i] = {};
     auto& h = s.heroes[i];
     h.team = i < TEAM_SIZE ? BLUE : RED;
     h.isBot = cfg.slots[i].isBot;
@@ -95,11 +96,25 @@ void Sim::setInput(int i, const InputCmd& in) {
   c.yaw = sane(c.yaw, 100000);
   c.pitch = sane(c.pitch, PI / 2);
   c.aim = {sane(c.aim.x, 200), sane(c.aim.y, 200), sane(c.aim.z, 200)};
+  Idle& idle = idle_[i];
+  if (!s.heroes[i].isBot || idle.away) {
+    const InputCmd& p = idle.last;
+    bool touched = c.buttons != p.buttons || std::fabs(c.moveX) + std::fabs(c.moveZ) > .05f ||
+                   std::fabs(c.yaw - p.yaw) + std::fabs(c.pitch - p.pitch) > .002f;
+    idle.last = c;
+    if (touched) {
+      if (idle.away) setBot(i, false);
+      idle.since = s.tick;
+    }
+    if (idle.away) return;  // the bot is driving
+  }
   in_[i] = c;
 }
 void Sim::setBot(int i, bool b) {
   if (i < 0 || i >= MAX_HEROES || s.heroes[i].isBot == b) return;
   s.heroes[i].isBot = b;
+  idle_[i].away = false;
+  idle_[i].since = s.tick;
   memory_[i] = {};
   in_[i] = {};
   prevButtons_[i] = 0;
@@ -309,8 +324,19 @@ void Sim::step(bool thinkBots) {
   SimOps op(*this);
   op.timeline();
   if (s.phase == PH_PLAYING) {
-    for (int i = 0; i < MAX_HEROES; i++)
-      if (thinkBots && s.heroes[i].isBot) setInput(i, botThink(s, world, i, cfg_.difficulty, memory_[i], rng));
+    for (int i = 0; thinkBots && i < MAX_HEROES; i++) {
+      if (cfg_.standIn && !s.heroes[i].isBot && s.tick > idle_[i].since + secs(IDLE_SECONDS)) {
+        setBot(i, true);
+        idle_[i].away = true;
+      }
+      if (!s.heroes[i].isBot) continue;
+      InputCmd bot = botThink(s, world, i, cfg_.difficulty, memory_[i], rng);
+      if (idle_[i].away) {
+        bot.seq = idle_[i].last.seq;  // keep acknowledging the client's own inputs
+        in_[i] = bot;
+      } else
+        setInput(i, bot);
+    }
     for (int i = 0; i < MAX_HEROES && s.phase == PH_PLAYING; i++) op.heroStep(i);
     if (s.phase == PH_PLAYING) op.minions();
     if (s.phase == PH_PLAYING) op.towers();

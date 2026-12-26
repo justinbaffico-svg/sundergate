@@ -120,6 +120,7 @@ export function createHud({
     endReturnTitle: $("#end-return-title"),
     pauseBtn: $("#hud-pause-btn"),
     lockHint: $("#hud-lock-hint"),
+    auto: $("#hud-auto"),
   };
 
   // Touch ability slot DOM references for mirrored cooldown sweeps
@@ -340,6 +341,7 @@ export function createHud({
     // A late join or resync may have missed the first hero death entirely.
     if (hud.me && !cache.firstBloodDone && hud.heroes?.some(h => h.d > 0)) cache.firstBloodDone = true;
 
+    els.auto?.classList.toggle("is-visible", Boolean(hud.me?.auto && hud.me.alive && hud.phase === 1));
     const settings = getSettings();
     const showStats = Boolean(settings.showStats);
     if (els.statsBox) els.statsBox.classList.toggle("is-hidden", !showStats);

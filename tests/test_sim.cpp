@@ -23,6 +23,7 @@ void tick(Sim& sim, int count = 1) {
 }
 std::unique_ptr<Sim> duel(int kit = ODESSA, int target = BRAKKA, float range = 2) {
   MatchConfig cfg;
+  cfg.standIn = false;  // fixtures hold heroes still on purpose
   for (auto& item : cfg.slots) item.isBot = 0;
   cfg.slots[0].kit = kit;
   cfg.slots[5].kit = target;
@@ -46,6 +47,32 @@ InputCmd aim(const Sim& sim, int slot) {
   return c;
 }
 } // namespace
+TEST(sim_idle_player_gets_a_stand_in) {
+  Sim sim;
+  MatchConfig cfg;
+  cfg.slots[0] = {VOLTA, 0};
+  sim.init(cfg);
+  InputCmd still;
+  auto run = [&](float seconds) {
+    for (u32 i = 0; i < secs(seconds); i++) {
+      still.seq++;
+      sim.setInput(0, still);
+      sim.step();
+    }
+  };
+  run(Sim::IDLE_SECONDS - 1);
+  CHECK(!sim.s.heroes[0].isBot);
+  Vec3 before = sim.s.heroes[0].mv.pos;
+  run(6);
+  CHECK(sim.s.heroes[0].isBot);
+  CHECK(distXZ(before, sim.s.heroes[0].mv.pos) > 4);  // the bot is really playing
+  still.yaw += .2f;  // the player looks around: control returns at once
+  run(.1f);
+  CHECK(!sim.s.heroes[0].isBot);
+  still.moveX = 1;  // holding a direction is not idling
+  run(Sim::IDLE_SECONDS + 3);
+  CHECK(!sim.s.heroes[0].isBot);
+}
 TEST(sim_towers_are_solid) {
   Sim sim;
   sim.init({});

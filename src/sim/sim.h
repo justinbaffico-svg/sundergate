@@ -8,7 +8,7 @@
 namespace sg {
 enum Difficulty : u8 { DF_RECRUIT, DF_VETERAN, DF_WARLORD, DF_NIGHTMARE };
 struct SlotConfig { u8 kit = KIT_NONE; u8 isBot = 1; };  ///< KIT_NONE = random unique
-struct MatchConfig { u32 seed = 1; u8 difficulty = DF_VETERAN; SlotConfig slots[MAX_HEROES]; float timeScale = 1; };
+struct MatchConfig { u32 seed = 1; u8 difficulty = DF_VETERAN; SlotConfig slots[MAX_HEROES]; float timeScale = 1; bool standIn = true; /* bots cover idle players */ };
 
 // ---------- Static data (heroes.cpp / augments.cpp) ----------
 struct AbilityDef { const char* name; const char* desc; float cooldown; float range; float radius; u8 charges; };
@@ -40,6 +40,7 @@ public:
   void init(const MatchConfig& cfg);
   void setInput(int hero, const InputCmd& in);
   void setBot(int hero, bool isBot);            ///< human left / joined mid-match
+  static constexpr float IDLE_SECONDS = 20;     ///< then a bot plays until the player touches something
   void step(bool thinkBots = true);                                  ///< one tick, bots included. Budget: < 2 ms average in WASM, < 5 ms worst
   const std::vector<GameEvent>& events() const { return events_; }     ///< from the last step
   const std::vector<TerrainOp>& ops() const { return ops_; }           ///< from the last step, already applied, in order
@@ -53,6 +54,8 @@ public:
 private:
   Runtime runtime_; BotMemory memory_[MAX_HEROES];
   MatchConfig cfg_; InputCmd in_[MAX_HEROES]; u16 prevButtons_[MAX_HEROES] = {};
+  // A player who stops touching the controls hands over to a bot until they return, so the team is not a body down.
+  struct Idle { u32 since = 0; InputCmd last; bool away = false; } idle_[MAX_HEROES];
   std::vector<GameEvent> events_; std::vector<TerrainOp> ops_;
   friend struct SimOps;                         ///< gameplay .cpp files put helpers here instead of growing this header
 };
