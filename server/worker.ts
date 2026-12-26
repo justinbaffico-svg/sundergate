@@ -273,6 +273,12 @@ export class Room {
       };
       this.players.push(p);
     }
+    // Disconnected lobby picks are available to others. Respect a newer claim.
+    const kit = p.kit;
+    if (this.state === "lobby" && kit >= 0 && this.players.some((q) => q !== p && q.socket && q.kit === kit)) {
+      p.kit = -1;
+      p.ready = false;
+    }
     this.empty = 0;
     this.host ||= p.id;
     p.socket = ws;
