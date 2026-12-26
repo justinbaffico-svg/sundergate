@@ -3,6 +3,7 @@
 #include <vector>
 #include "sim/types.h"
 #include "sim/world.h"
+#include "sim/sim_state.h"
 
 namespace sg {
 enum Difficulty : u8 { DF_RECRUIT, DF_VETERAN, DF_WARLORD, DF_NIGHTMARE };
@@ -25,10 +26,11 @@ int augmentCount();
 const AugmentDef& augmentDef(int i);
 
 // ---------- Movement (movement.cpp): pure and shared by server sim and client prediction ----------
-struct MoveParams { float speed = 6.5f, gravity = 24.f, jumpSpeed = 9.5f, radius = .45f, height = 1.8f; bool canMove = true, canJump = true, hover = false; };
+struct MoveParams { float speed = 6.5f, gravity = 24.f, jumpSpeed = 9.5f, radius = .45f, height = 1.8f; bool canMove = true, canJump = true, hover = false, canDash = false, doubleJump = false; };
 MoveParams moveParamsFor(const Hero& h, u32 tick);
 void stepMovement(MoveState& m, const InputCmd& in, const MoveParams& p, const World& w, u32 tick, float dt);
 
+struct BotMemory { u32 data[64] = {}; };
 class Sim {
 public:
   MatchState s;
@@ -47,13 +49,13 @@ public:
   Rng rng{1};
 
 private:
+  Runtime runtime_; BotMemory memory_[MAX_HEROES];
   MatchConfig cfg_; InputCmd in_[MAX_HEROES]; u16 prevButtons_[MAX_HEROES] = {};
   std::vector<GameEvent> events_; std::vector<TerrainOp> ops_;
   friend struct SimOps;                         ///< gameplay .cpp files put helpers here instead of growing this header
 };
 
 // ---------- Bots (bot.cpp) ----------
-struct BotMemory { u32 data[64] = {}; };
 /// Must only read state/world and return intent: bots obey the same rules as players.
 InputCmd botThink(const MatchState& s, const World& w, int hero, int difficulty, BotMemory& mem, Rng& rng);
 }  // namespace sg
