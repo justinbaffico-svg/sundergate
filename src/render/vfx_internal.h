@@ -45,7 +45,7 @@ enum Edge : u8 { E_NONE, E_ALLY, E_ENEMY };
 struct DecalInst { Vec3 pos; float yaw; float hx, hz, up, down; float c0[4]; float c1[4]; float prm[4]; float ex[4]; };  // c0.w intensity, c1.w opacity; prm = shape, age01, progress, seed; ex = edge, time
 struct Decal {
   u8 shape = DS_SHOCK, edge = E_NONE; Vec3 pos; float yaw = 0, hx = 1, hz = 1; Vec3 c0{1, 1, 1}, c1{1, 1, 1};
-  float inten = 1, alpha = 1, progress = 0, seed = 0, t0 = 0, life = 1, up = .6f, down = 0; bool fade = true;
+  float inten = 1, alpha = 1, progress = 0, seed = 0, t0 = 0, life = 1, up = .45f, down = 0; bool fade = true;
 };
 
 // ---------- Ribbons ----------
@@ -74,7 +74,7 @@ extern const Pal kPal[NUM_HERO_KITS + 1];         ///< [10] = generic fire
 extern const Vec3 kTeamCol[3];
 
 struct ActorLite { Vec3 pos; float yaw = 0, pitch = 0, height = 1.8f, hp = 1, shield = 0, speed = 0, moveYaw = 0; u32 flags = 0, frame = 0; u8 team = NEUTRAL, model = 0, anim = 0; };
-struct ZoneTrack { u16 serial = 0; u8 seen = 0, moved = 0; u32 born = 0, tick = 0; Vec3 first, prev, cur; float acc = 0; };
+struct ZoneTrack { u16 serial = 0; u8 seen = 0, moved = 0; u32 born = 0, tick = 0; Vec3 first, prev, cur; float acc = 0; float gy0 = 0, lift = 0; };  ///< gy0 = ground at birth: the effect must not sink as it carves
 
 struct Program { GLuint id = 0; GLint vp = -1, cam = -1, right = -1, up = -1, fwd = -1, time = -1, nf = -1, res = -1, depth = -1, noise = -1, sun = -1, sunCol = -1, amb = -1, color = -1, flags = -1; };
 struct StreamBuf { GLuint vao = 0, vbo = 0; size_t cap = 0; };

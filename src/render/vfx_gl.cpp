@@ -105,12 +105,15 @@ void VfxImpl::drawParticles(int i, const RenderContext& c) {
 }
 
 void VfxImpl::drawFlatDecals(const RenderContext& c) {
-  bindCommon(pDecalFlat, c); glBindVertexArray(bFlat.vao); glBindBuffer(GL_ARRAY_BUFFER, bFlat.vbo); const World* w = c.frame->world;
+  bindCommon(pDecalFlat, c); glBindVertexArray(bFlat.vao); glBindBuffer(GL_ARRAY_BUFFER, bFlat.vbo); const World* w = c.frame->world; int fresh = 5;  // ground probes per frame are budgeted; late patches start flat and conform on the next frames
   for (const DecalInst& d : decalNow) {
     int s = int(d.prm[0] + .5f); bool line = s == DS_LINE || s == DS_VINES || s == DS_GASH || s == DS_MOLTENLINE; float hx = d.hx * 1.08f + .25f, hz = line ? d.hz * 1.08f + .25f : hx;
-    auto qz = [](float v) { return u32(i32(std::floor(v * 8 + .5f))); }; u32 key = hash32(qz(d.pos.x) * 73856093u ^ qz(d.pos.z) * 19349663u ^ qz(hx) * 83492791u ^ qz(hz) * 2971215073u ^ qz(d.yaw)) | 1u; FlatPatch& f = flat[key % 40u];
-    if (f.key != key || T - f.t > .6f || T < f.t) { f.key = key; f.t = T; float cs = std::cos(d.yaw), sn = std::sin(d.yaw);
-      for (int j = 0; j < FLAT_N; j++) for (int i = 0; i < FLAT_N; i++) { float lx = (float(i) / (FLAT_N - 1) * 2 - 1) * hx, lz = (float(j) / (FLAT_N - 1) * 2 - 1) * hz; Vec3 p{d.pos.x + lx * cs - lz * sn, d.pos.y, d.pos.z + lx * sn + lz * cs}; if (w) { float y = w->groundY(p.x, p.z, d.pos.y + 1.6f); if (y > d.pos.y - d.down) p.y = y; } p.y += .07f; f.v[j * FLAT_N + i] = p; } }
+    // Patches are world space and shared between frames: snap the centre so moving effects reuse them.
+    float snap = hx > 3 ? 1.f : .25f, yaw = line ? d.yaw : 0; Vec3 ctr{std::round(d.pos.x / snap) * snap, d.pos.y, std::round(d.pos.z / snap) * snap}; if (line) ctr = d.pos; else { hx += snap * .6f; hz = hx; }
+    auto qz = [](float v) { return u32(i32(std::floor(v * 8 + .5f))); }; u32 key = hash32(qz(ctr.x) * 73856093u ^ qz(ctr.z) * 19349663u ^ qz(hx) * 83492791u ^ qz(hz) * 2971215073u ^ qz(yaw)) | 1u; FlatPatch& f = flat[key % 40u];
+    if (f.key != key || T - f.t > .8f || T < f.t) { if (f.key == key && T - f.t < 2 && T >= f.t && fresh <= 0) goto draw; { bool probe = fresh-- > 0 && w; f.key = key; f.t = probe ? T : T - .81f; float cs = std::cos(yaw), sn = std::sin(yaw);
+      for (int j = 0; j < FLAT_N; j++) for (int i = 0; i < FLAT_N; i++) { float lx = (float(i) / (FLAT_N - 1) * 2 - 1) * hx, lz = (float(j) / (FLAT_N - 1) * 2 - 1) * hz; Vec3 p{ctr.x + lx * cs - lz * sn, d.pos.y, ctr.z + lx * sn + lz * cs}; if (probe) { float y = w->groundY(p.x, p.z, d.pos.y + 1.6f); if (y > d.pos.y - d.down) p.y = y; } p.y += .07f; f.v[j * FLAT_N + i] = p; } } }
+  draw:
     glBufferData(GL_ARRAY_BUFFER, sizeof f.v, f.v, GL_STREAM_DRAW); const float* a = &d.pos.x; for (GLuint i = 0; i < 6; i++) glVertexAttrib4fv(i, a + i * 4); glDrawElements(GL_TRIANGLES, (FLAT_N - 1) * (FLAT_N - 1) * 6, GL_UNSIGNED_SHORT, nullptr);
   }
 }

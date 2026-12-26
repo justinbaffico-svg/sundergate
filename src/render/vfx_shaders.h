@@ -60,11 +60,11 @@ void main(){
     if(d>1.){o=vec4(0.);return;}
     vec2 q=vUv*(.2+.05*vAge)+vec2(seed*7.3,seed*3.1); vec4 n=texture(uNoise,q+vec2(.02,-.035)*vT);
     float b=1.-d+(n.r-.5)*1.25-vAge*.38+(n.a-.5)*.25; float dens=smoothstep(.0,mix(.95,.5,smoothstep(0.,.25,vP.z)),b);
-    float al=dens*vC0.a*vFade*(1.-smoothstep(.45,1.,vAge)); if(al<.004){o=vec4(0.);return;} al*=soft();
+    dens*=smoothstep(1.,.62,d); float al=dens*vC0.a*vFade*(1.-smoothstep(.45,1.,vAge)); if(al<.004){o=vec4(0.);return;} al*=soft();
     vec3 N=normalize(vec3(vN*1.1+(n.rg-.5)*1.9,sqrt(max(0.,1.-d*d))+.25));
     float l=dot(N,L)*.55+.45; l=max(l,0.); l*=l; vec3 col=vC0.rgb*(uAmb*(.75+.35*N.y)+uSunCol*l*(.75+.25*dens));
     float h=vP.z*pow(max(0.,1.-vAge*1.5),2.); // heat glowing through the crevices, cooling with age
-    if(h>.003){float g=smoothstep(.75-h*.75,1.02-h*.35,n.r*.75+(1.-d)*.45); col+=mix(vC1.rgb,vec3(1.,.95,.85)*max(vC1.r,max(vC1.g,vC1.b)),g*g*h*.6)*g*h*vP.x;}
+    if(h>.003){float g=smoothstep(.75-h*.75,1.02-h*.35,n.r*.75+(1.-d)*.45); col+=mix(vC1.rgb,vec3(1.,.95,.85)*max(vC1.r,max(vC1.g,vC1.b)),g*g*h*.35)*g*h*vP.x*.8;}
     o=vec4(col*al,al); return;
   }
   float al=0.; vec3 col=vC0.rgb,N=vec3(0.,0.,1.);
@@ -84,7 +84,7 @@ void main(){
   if(vKind==16){ // fire: noise erosion, white core -> hot -> body colour
     if(d>1.){o=vec4(0.);return;}
     vec2 q=vUv*.15+vec2(seed*5.7,seed*9.1); vec4 n=texture(uNoise,q+vec2(.03,-.12)*vT); float n2=texture(uNoise,q*1.7+vec2(-.04,-.22)*vT).g;
-    float b=1.-d+(n.r-.5)*1.25+(n2-.5)*.55; float er=mix(.12,1.05,vAge*sqrt(vAge)); m=smoothstep(er,er+.46,b);
+    float b=1.-d+(n.r-.5)*1.25+(n2-.5)*.55; float er=mix(.12,1.05,vAge*sqrt(vAge)); m=smoothstep(er,er+.46,b)*smoothstep(1.,.68,d);
     float heat=clamp((b-er)*1.15,0.,1.)*(1.-vAge*.75); c=mix(vC1.rgb*.8,vC0.rgb,smoothstep(.10,.75,heat)); c=mix(c,vec3(1.,.94,.82)*max(c.r,max(c.g,c.b)),smoothstep(.55,1.1,heat)*.8*(1.-smoothstep(.05,.42,vAge)));
     c*=.10+.95*heat*heat+.25*heat; al=m*(.5+.45*vP.z); 
   } else if(vKind==17){ // spark
@@ -143,7 +143,7 @@ void main(){ vec3 N=normalize(vN),V=normalize(uCam-vW); float nv=abs(dot(N,V)),r
     float r=length(vL.xz),an=atan(vL.z,vL.x); float s=an/TAU*3.+3.2*log(r)*1.3; float n=textureLod(uNoise,vec2(s*(1./3.)-uTime*.55/r*.3,r*.9+seed),0.).r; float n2=textureLod(uNoise,vec2(an/TAU*2.-uTime*.35/r,r*2.6),0.).a; float b=smoothstep(.36,.44,r)*smoothstep(1.,.55,r); float dop=1.+.65*dot(normalize(vec3(-vL.z,0.,vL.x)),uRight);
     float k=b*pow(n*.65+n2*.6,2.4)*2.6*dop; col=mix(vI.rgb*.9,vec3(1.,.93,.86),smoothstep(.75,.38,r)*.75)*vE.w*k*(1.3-r)*1.6; a=clamp(k*.55,0.,.85); col*=sf;a*=sf; }
   else if(st==5){ // travelling shock shell
-    float n=texture(uNoise,vL.xy*.35+vL.z*.3+seed).r; float f=(1.-age); col=c*rim*f*(.5+n); a=rim*f*.15; col*=sf;a*=sf; }
+    float n=texture(uNoise,vL.xy*.42+vL.z*.37+seed+age*.12).r; float f=(1.-age); float br=smoothstep(.30+age*.35,.62+age*.35,n*.75+rim*.45); col=c*rim*f*br*1.25; a=rim*f*br*.2; col*=sf;a*=sf; }
   else if(st==6){ // pillar of light, hot in the middle
     float n=textureLod(uNoise,vec2(atan(vL.z,vL.x)/TAU*2.,vW.y*.045-uTime*1.4+seed),0.).r; float core=pow(nv,1.6); float f=1.-age; float ends=smoothstep(1.,.55,vL.y); col=mix(c,vec3(vE.w)*max(vE.r,max(vE.g,vE.b)),pow(nv,5.)*.8)*core*(.45+n*.9)*f*ends; a=core*f*.35*ends; }
   else if(st==7){ // ink dome
@@ -188,7 +188,7 @@ void main(){
   else if(s==1){ float pulse=.75+.25*sin(t*9.); float fill=step(rr,prog)*.16+smoothstep(.05*R+.06,0.,abs(r-R*prog))*.5*step(.01,prog); float hatch=smoothstep(.42,.5,abs(fract((p.x+p.y)*.42-t*.25)-.5)); vec3 e=c0; c.rgb=e*I*(fill+hatch*.10+.05)*in_; c.a=(fill*.55+.18)*in_*al; c.rgb+=c1*ln(rr-.5,.02)*.8*pulse; }
   else if(s==2){ float ch=fract((p.x-abs(p.y)*.9)/1.9-t*1.3); float k=smoothstep(.62,.7,ch)*smoothstep(1.,.92,ch); float fill=step((p.x+R)/(2.*R),prog)*.14; c.rgb=c0*I*(k*.42+fill+.05)*in_; c.a=(k*.35+.16+fill)*in_*al; }
   else if(s==3){ vec2 cq=w.xz+(N(w.xz*.09+seed).rg-.5)*2.6; float e=min(N(cq*.10+seed).b,N(cq.yx*.27+seed).b*1.5); float grow=smoothstep(1.,.72,rr/clamp(prog>0.?prog:1.,.05,1.)); float k=smoothstep(.17*(1.25-rr),.0,e)*grow; float hot=pow(1.-age,1.6); c.rgb=mix(c1,c0,k*hot)*I*k*hot*(1.35-rr); c.a=clamp(k*.9+smoothstep(1.,.2,rr+(n.r-.5)*.5)*.45,0.,.85)*al*(1.-smoothstep(.7,1.,age)); }
-  else if(s==4){ float k=smoothstep(1.,.35,rr+(n.r-.5)*.8); c.a=k*al*(1.-smoothstep(.6,1.,age)); c.rgb=c1*c.a*.4+c0*I*pow(k,3.)*pow(1.-age,4.)*smoothstep(.5,.7,n.g); }
+  else if(s==4){ float k=smoothstep(1.,.35,rr+(n.r-.5)*.8); c.a=k*al*(1.-smoothstep(.6,1.,age)); c.rgb=c1*c.a*.4+c0*I*pow(k,2.)*pow(1.-age,5.)*smoothstep(.13,.0,N(w.xz*.21+seed).b); }
   else if(s==5){ float e=rr+(n.r-.5)*.34; float k=smoothstep(1.,.86,e); float a1=N(w.xz*.09+vec2(t*.05,t*.03)).r,a2=N(w.xz*.21-vec2(t*.07,-t*.04)+a1*.35).r; float vein=N(w.xz*.17+a1*.2+t*.012).b; float heat=smoothstep(.44,.82,a2)*.6+smoothstep(.15,.0,vein)*.75; heat*=1.15-.5*rr; c.rgb=(c1*.10+mix(c1,c0,min(heat,1.))*heat*1.05+vec3(1.,.85,.6)*pow(heat,5.)*.22)*I*k; c.a=k*.92*al; c.rgb+=c0*I*.55*smoothstep(.07,.0,abs(e-.93)); c*=al; }
   else if(s==6){ float g=0.; for(int i=0;i<3;i++){ float fi=float(i); float k=5.+fi*2.; float ph=an*k*.5+t*(.25-.2*fi)+fi; float pr=(.42+.27*fi)*(.62+.38*abs(cos(ph)))*min(1.,prog*1.6); float d=rr-pr; g+=smoothstep(.022,.004,abs(d))*(.9-.2*fi)+smoothstep(.0,-.22,d)*.10*(1.+.8*abs(cos(ph))); } float br=.8+.2*sin(t*3.5-rr*7.); c.rgb=mix(c1,c0,clamp(g,0.,1.))*I*g*br*in_; c.a=clamp(g*.4+.08,0.,.6)*in_*al; }
   else if(s==7){ float g=ln(rr-.93,.016)+ln(rr-.70,.012)+ln(rr-.34,.012); float a1=fract((an+t*.35)/TAU*36.),a2=fract((an-t*.6)/TAU*12.); g+=smoothstep(.1,.05,abs(a1-.5))*step(.86,rr)*step(rr,.93)*.8+smoothstep(.06,.03,abs(a2-.5))*step(.60,rr)*step(rr,.70); float k=6.; float a3=an+t*.35; float tri=cos(floor(.5+a3*3./TAU)*TAU/3.-a3)*rr,a4=a3+3.14159; float tri2=cos(floor(.5+a4*3./TAU)*TAU/3.-a4)*rr; g+=(ln(tri-.35,.012)+ln(tri2-.35,.012))*.8*step(rr,.72); float close=mix(1.,.05,prog); vec3 hot=c1*1.8*(ln(rr-close,.03)+smoothstep(.10,.0,rr-close)*step(close,rr)*.25); g*=step(rr,1.); c.rgb=c0*I*g+hot*I*step(rr,1.); c.a=clamp(g*.6+.22*smoothstep(1.,.2,rr),0.,.8)*al; }
@@ -205,7 +205,7 @@ void main(){
   else if(s==17){ float e=rr+(n.r-.5)*.2; float k=smoothstep(1.,.85,e); float rp=sin(rr*R*3.6-t*5.+n.g*4.); float f=smoothstep(.55,1.,rp)*.5+smoothstep(.05,.0,abs(n.g-.5))*.4; c.rgb=(c1*.4+c0*f)*I*k; c.a=k*.6*al; c.rgb+=c0*I*smoothstep(.09,.0,abs(e-.92))*.8; }
   else { float x=(p.x/R)*.5+.5; float d=abs(p.y)/vH.y+(n.r-.5)*.7; float k=smoothstep(1.,.55,d)*step(x,prog); float cool=pow(1.-age,.8); float v=N(w.xz*.28+vec2(t*.04)).r; c.rgb=mix(c1,c0,smoothstep(.45,.0,d)*cool+v*.3)*I*k*cool*(.4+v); c.a=k*.92*al*(1.-smoothstep(.8,1.,age)); }
   if(vE.x>.5){ // team edge: dark keyline under a bright line so it reads on snow and on basalt alike
-    vec3 ec=vE.x<1.5?vec3(.05,.72,1.):vec3(1.,.09,.03); float px=clamp(length(uCam-w)*.0042,.03,.12); float k=smoothstep(.10+px*2.6,.07+px*1.2,abs(sd+.1)); over(c,vec4(0.,0.,0.,k*.72*al)); float b=smoothstep(.05+px,.02+px*.4,abs(sd+.1)); over(c,vec4(ec*3.4*b,b)*al); c.rgb+=ec*exp(min(sd,0.)*2.2)*.42*step(sd,0.)*al; c.a=max(c.a,exp(min(sd,0.)*1.8)*.30*step(sd,0.)*al); }
+    vec3 ec=vE.x<1.5?vec3(.0,.50,1.):vec3(1.,.012,.010); float px=clamp(length(uCam-w)*.0050,.035,.14); float k=smoothstep(.13+px*2.6,.09+px*1.3,abs(sd+.1)); over(c,vec4(0.,0.,0.,k*.8*al)); float b=smoothstep(.07+px,.04+px*.5,abs(sd+.1)); over(c,vec4(ec*2.1*b,b)*al); c.rgb+=ec*exp(min(sd,0.)*2.2)*.42*step(sd,0.)*al; c.a=max(c.a,exp(min(sd,0.)*1.8)*.30*step(sd,0.)*al); }
   o=c*vm;
 })";
 
