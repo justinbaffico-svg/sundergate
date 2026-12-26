@@ -82,7 +82,7 @@ void VfxImpl::nuke(Vec3 pos, float R) {
   const Pal& k = kPal[PIP]; float gy = std::max(ground(pos, pos.y), pos.y - .3f); Vec3 g{pos.x, gy, pos.z}, o = g + Vec3{0, 1.2f, 0}; float near = 1 - saturate(distance(g, cam.pos) / 95);
   flash = std::max(flash, .35f + .65f * near); addShake(g, 1.5f, 1.8f, 130); addShake(g, .6f, 3.2f, 90);
   P f; f.fadeIn = 0; f.pos = o; f.kind = PK_GLOW; f.c0 = {1, .95f, .8f}; f.c1 = k.hot; f.life = .26f; f.s0 = R * 1.4f; f.s1 = R * 2.4f; f.inten = 12; emit(f); f.kind = PK_STAR; f.life = .3f; f.s0 = R * 1.5f; f.s1 = R * 3.6f; f.inten = 16; emit(f);
-  addLight(o + Vec3{0, 5, 0}, {1.f, .72f, .36f}, 60, 34, 1.1f); addLight(o + Vec3{0, 9, 0}, {1.f, .4f, .12f}, 45, 14, 2.6f, .15f); distort(o, R * 3.2f, .7f, 2.2f); distort(o, R * 2.f, .45f, 1.4f, .12f);
+  addLight(o + Vec3{0, 5, 0}, {1.f, .72f, .36f}, 60, 34, 1.1f); addLight(o + Vec3{0, 9, 0}, {1.f, .4f, .12f}, 45, 14, 2.6f, .15f); distort(o, R * 3.2f, .7f, 1.3f);
   decal(DS_SHOCK, g, R * 2.6f, .85f, {1.f, .66f, .30f}, k.mid, 2.4f).down = 8; decal(DS_CRACKS, g, R * 1.35f, 6, k.hot, k.mid, 7).down = 9; decal(DS_SCORCH, g, R * 1.6f, 9, k.mid, k.dark, 1).down = 9;
   TimedMesh& s = mesh(M_SPHERE, true, GS_SHELL, o, .55f); s.s0 = kWhite; s.s1 = kWhite * R * 1.9f; s.emi = {1, .8f, .5f}; s.inten = 1.8f; s.power = 3.5f;
   auto puffs = [&](int n, auto fn) { int c = std::max(n / 4, count(g, float(n))); for (int i = 0; i < c; i++) { P p; p.kind = PK_SMOKE; p.flags = PF_EASE; p.rot = rng.range(0, TAU); p.spin = rng.range(-.25f, .25f); p.fadeIn = .05f; p.inten = 7; p.param = 1; p.c1 = lerp(k.mid, k.hot, rng.f() * .6f); p.c0 = Vec3{.10f, .082f, .07f} * rng.range(.7f, 1.4f); fn(p, float(i) / float(c)); emit(p); } };

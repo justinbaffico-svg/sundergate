@@ -242,5 +242,5 @@ void main(){ float d=length(vU); if(d>1.) discard; vec2 uv=gl_FragCoord.xy/uRes;
   if(vQ.z>.5){ k=-vQ.y*.16/(d*d*6.+.18)*(1.-d)*(1.-d); m=smoothstep(1.,.8,d); dir=normalize(dir+1e-5)*vR; float s=vQ.y*2.2*(1.-d)*(1.-d); dir=mat2(cos(s),-sin(s),sin(s),cos(s))*dir; }
   else { float r=1.-pow(1.-vQ.x,2.5); float e=(d-r*.9)/.13; k=-exp(-e*e)*vQ.y*(1.-vQ.x)*.085; m=exp(-e*e*.6)*(1.-vQ.x); dir=normalize(dir+1e-5)*vR; }
   if(uFlags.x!=0) m*=clamp((sceneZ()-vZ)*.7+.6,0.,1.);
-  vec2 q=uv+dir*k; vec3 c; if(uFlags.y>=2){ c.r=texture(uColor,uv+dir*k*1.05).r; c.g=texture(uColor,q).g; c.b=texture(uColor,uv+dir*k*.95).b; } else c=texture(uColor,q).rgb; m=clamp(m*1.6,0.,1.); o=vec4(c*m,m); })";
+  vec2 off=dir*k; float ol=length(off); off*=min(1.,.045/max(ol,1e-5)); if(vQ.z>.5) off=dir*k; vec2 q=uv+off; vec3 c; if(uFlags.y>=2){ c.r=texture(uColor,uv+off*1.03).r; c.g=texture(uColor,q).g; c.b=texture(uColor,uv+off*.97).b; } else c=texture(uColor,q).rgb; m=clamp(m*1.6,0.,1.); o=vec4(c*m,m); })";
 }  // namespace sg::glsl
