@@ -219,7 +219,8 @@ EM_BOOL frameLoop(double now, void*) {
   C.rig.finish(float(C.w) / float(std::max(1, C.h)), C.vfx.shakeOffset() * C.shake, C.vfx.shakeRoll() * C.shake); F.cam = C.rig.cam;
   C.renderer.render(F, C.vfx);
 
-  if (now - C.hudAt > 66) { C.hudAt = now; sendHud(); }
+  // The verdict and awards are captured synchronously by the ended callback.
+  if (now - C.hudAt > 66 || (s.phase == PH_ENDED && !C.endedSent && me >= 0)) { C.hudAt = now; sendHud(); }
   if (s.phase == PH_ENDED) {
     if (C.mode == Mode::Attract) { if (s.tick > s.endTick + secs(6)) startAttract(); }
     else if (!C.endedSent) { C.endedSent = true; jsState("ended"); }
