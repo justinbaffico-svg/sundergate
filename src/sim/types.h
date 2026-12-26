@@ -62,6 +62,8 @@ struct MoveState {
   u32 dashUntil = 0;   ///< forced-motion window (dash, charge, leap); velocity is driven by dashVel
   Vec3 dashVel;
   u32 coyoteTick = 0;  ///< last grounded tick
+  u32 jumpUntil = 0;   ///< pending jump press, including presses just before landing
+  u8 jumpHeld = 0, dashHeld = 0;
 };
 
 // ---------- Animation: set by the sim, consumed by the renderer ----------

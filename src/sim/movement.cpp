@@ -1,10 +1,111 @@
-// STAND-IN (gameplay lane replaces this).
 #include "sim/sim.h"
+#include "sim/augments.h"
+
 namespace sg {
-MoveParams moveParamsFor(const Hero& h, u32) { MoveParams p; p.speed = h.moveSpeed; p.height = heroDef(h.kit).height; p.radius = heroDef(h.kit).radius; return p; }
-void stepMovement(MoveState& m, const InputCmd& in, const MoveParams& p, const World& w, u32 tick, float dt) {
-  float k = damp(m.grounded ? 14 : 4, dt); m.vel.x += (in.moveX * p.speed - m.vel.x) * k; m.vel.z += (in.moveZ * p.speed - m.vel.z) * k; m.vel.y -= p.gravity * dt;
-  if ((in.buttons & BTN_JUMP) && m.grounded) m.vel.y = p.jumpSpeed;
-  m.pos += m.vel * dt; Vec3 n; bool g; w.resolveCapsule(m.pos, p.radius, p.height, n, g); m.grounded = g; if (g && m.vel.y < 0) { m.vel.y = 0; m.coyoteTick = tick; } m.yaw = in.yaw; m.pitch = in.pitch;
+MoveParams moveParamsFor(const Hero& h, u32 tick) {
+  const auto& def = heroDef(h.kit);
+  MoveParams p;
+  p.radius = def.radius;
+  p.height = def.height;
+  p.hover = h.kit == SERAPH;
+  p.doubleJump = has(h, SKYHOOK);
+  p.speed = h.moveSpeed;
+  for (const auto& st : h.status)
+    if (st.until > tick) {
+      switch (st.type) {
+      case ST_STUN:
+      case ST_ROOT:
+      case ST_AIRBORNE:
+        p.canMove = p.canJump = false;
+        break;
+      case ST_HASTE:
+        p.speed *= 1 + st.mag;
+        break;
+      case ST_SLOW:
+        p.speed *= 1 - saturate(st.mag);
+        break;
+      case ST_LOW_GRAVITY:
+        p.gravity = 4;
+        break;
+      default:
+        break;
+      }
+    }
+  p.canDash = p.canMove && tick >= h.readyAt[SLOT_DASH] && tick >= h.castUntil;
+  return p;
 }
-}  // namespace sg
+
+void stepMovement(MoveState& m, const InputCmd& in, const MoveParams& p, const World& w, u32 tick, float dt) {
+  m.yaw = in.yaw;
+  m.pitch = in.pitch;
+  Vec3 wish{in.moveX, 0, in.moveZ};
+  if (lengthSq(wish) > 1) wish = normalize(wish);
+  if (m.grounded) {
+    m.coyoteTick = tick;
+    m.jumps = 0;
+  }
+  if ((in.buttons & BTN_JUMP) && !m.jumpHeld) m.jumpUntil = tick + secs(.14f);
+  m.jumpHeld = !!(in.buttons & BTN_JUMP);
+  if ((in.buttons & BTN_DASH) && !m.dashHeld && p.canDash && tick >= m.dashUntil) {
+    m.dashVel = normalize(wish, dirFromYawPitch(in.yaw, 0)) * 25.f;
+    m.dashUntil = tick + secs(.2f);
+  }
+  m.dashHeld = !!(in.buttons & BTN_DASH);
+  bool forced = tick < m.dashUntil;
+  if (forced) {
+    m.vel = m.dashVel;
+    // Horizontal bursts stay level. Launches integrate a ballistic arc.
+    if (m.dashVel.y != 0) {
+      m.dashVel.y -= p.gravity * dt;
+      if (m.dashVel.y == 0) m.dashVel.y = -.001f;
+    }
+  } else {
+    bool coyote = m.grounded || (m.coyoteTick && tick <= m.coyoteTick + secs(.11f) && !m.jumps);
+    if (p.canJump && m.jumpUntil && tick <= m.jumpUntil && (coyote || (p.doubleJump && m.jumps < 2))) {
+      m.vel.y = p.jumpSpeed;
+      m.grounded = 0;
+      m.jumps = coyote ? 1 : 2;
+      m.jumpUntil = 0;
+    }
+    Vec3 horizontal{m.vel.x, 0, m.vel.z};
+    // Excess momentum bleeds off slowly in the air, even with opposite input.
+    float rate = m.grounded ? (lengthSq(wish) > .01f ? 23.f : 30.f)
+                            : (lengthSq(horizontal) > p.speed * p.speed * 1.25f || !p.canMove ? 1.85f : 6.f);
+    horizontal = lerp(horizontal, wish * (p.canMove ? p.speed : 0.f), damp(rate, dt));
+    m.vel.x = horizontal.x;
+    m.vel.z = horizontal.z;
+    float gravity = p.gravity * (p.hover && m.vel.y < 0 ? .48f : 1.f);
+    m.vel.y = std::max(m.vel.y - gravity * dt, p.hover ? -5.f : -42.f);
+  }
+  const float lift = p.hover ? .4f : 0.f;
+  int count = clamp(int(std::ceil(length(m.vel) * dt / .32f)), 1, 8);
+  for (int i = 0; i < count; i++) {
+    Vec3 next = m.pos + m.vel * (dt / count);
+    next.y -= lift;
+    bool ground = false;
+    Vec3 n;
+    if (w.resolveCapsule(next, p.radius, p.height, n, ground)) {
+      if (n.y < .55f && dot(m.vel, n) < 0) m.vel -= n * dot(m.vel, n);
+    }
+    if (!ground && m.grounded && m.vel.y <= 0) {
+      float surface = w.groundY(next.x, next.z, next.y + .06f);
+      if (surface >= next.y - .23f) {
+        next.y = surface;
+        ground = true;
+      }
+    }
+    next.y += lift;
+    m.pos = next;
+    m.grounded = ground && m.vel.y <= 0;
+    if (m.grounded) {
+      m.vel.y = 0;
+      m.coyoteTick = tick;
+      m.jumps = 0;
+    }
+  }
+  if (forced && tick + 1 == m.dashUntil) {
+    m.vel.x *= .25f;
+    m.vel.z *= .25f;
+  }
+}
+} // namespace sg

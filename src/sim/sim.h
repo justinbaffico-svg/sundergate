@@ -25,7 +25,7 @@ int augmentCount();
 const AugmentDef& augmentDef(int i);
 
 // ---------- Movement (movement.cpp): pure and shared by server sim and client prediction ----------
-struct MoveParams { float speed = 6.5f, gravity = 24.f, jumpSpeed = 9.5f, radius = .45f, height = 1.8f; bool canMove = true, canJump = true, hover = false; };
+struct MoveParams { float speed = 6.5f, gravity = 24.f, jumpSpeed = 9.5f, radius = .45f, height = 1.8f; bool canMove = true, canJump = true, hover = false, canDash = false, doubleJump = false; };
 MoveParams moveParamsFor(const Hero& h, u32 tick);
 void stepMovement(MoveState& m, const InputCmd& in, const MoveParams& p, const World& w, u32 tick, float dt);
 
