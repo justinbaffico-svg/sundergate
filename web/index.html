@@ -1,10 +1,620 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Sundergate</title>
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;font:14px system-ui}canvas{width:100vw;height:100vh;display:block}#o{position:fixed;top:8px;left:8px;white-space:pre}</style>
-<canvas id="game"></canvas><div id="o"></div>
-<script type="module">
-// STAND-IN (ui lane replaces web/)
-import create from "./game/sundergate.js";
-globalThis.SG={hud(h){o.textContent=`${h.fps} fps  t ${h.t}`;globalThis.lastHud=h},data(d){globalThis.gameData=d},state(s){globalThis.gameState=s},event(){},listener(){}};
-const M=globalThis.M=await create({canvas:game,locateFile:f=>"./game/"+f});const r=Math.min(devicePixelRatio,2);
-game.width=innerWidth*r;game.height=innerHeight*r;M._sg_boot(game.width,game.height,2);
-</script>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#080a0f">
+  <meta name="description" content="Sundergate — 5v5 third-person one-lane hero brawler over a destructible floating bridge.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sundergate">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>SUNDERGATE</title>
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./css/main.css">
+</head>
+<body>
+  <!-- Live 3D WebGL2 Canvas -->
+  <canvas id="game" aria-label="Sundergate battlefield"></canvas>
+
+  <!-- Portrait phone hint (dismissible; portrait remains fully usable) -->
+  <div id="portrait-hint" class="portrait-hint" role="status">
+    <span id="ico-rotate"></span>
+    <span>Rotate phone to landscape for wider battlefield view</span>
+    <button type="button" id="portrait-dismiss" aria-label="Dismiss rotate hint" data-close-icon></button>
+  </div>
+
+  <!-- Loading Screen -->
+  <section id="screen-loading" aria-label="Loading Sundergate">
+    <div class="loading-box glass-panel chamfer">
+      <div id="loading-crest" class="loading-crest"></div>
+      <h1 class="loading-title">SUNDERGATE</h1>
+      <div class="loading-sub">FIVE VS FIVE • ONE DESTRUCTIBLE LANE</div>
+      <div class="loading-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+        <div id="loading-fill" class="loading-fill"></div>
+      </div>
+      <div class="loading-meta">
+        <span id="loading-status">Initializing...</span>
+        <span id="loading-pct">0%</span>
+      </div>
+      <button type="button" id="loading-retry" class="btn btn-primary btn-sm" hidden style="margin-top:14px">Retry</button>
+    </div>
+  </section>
+
+  <!-- Screen 1: Title Screen (floats over live attract bot match) -->
+  <main id="screen-title" class="screen" aria-label="Main Menu">
+    <div class="title-top-bar">
+      <div class="live-badge"><span class="live-dot"></span> LIVE SKIRMISH — ATTRACT MODE</div>
+      <button type="button" id="btn-fullscreen" class="btn btn-ghost btn-icon" aria-label="Toggle Fullscreen" title="Toggle Fullscreen">
+        <span id="ico-fullscreen"></span>
+      </button>
+    </div>
+
+    <div class="title-stack">
+      <div class="brand-lockup">
+        <div id="title-crest" class="title-crest"></div>
+        <div>
+          <div class="brand-kicker">5V5 ONE-LANE BRAWLER</div>
+          <h1 class="brand-name">SUNDERGATE</h1>
+        </div>
+      </div>
+      <p class="brand-tagline">Shatter the bridge beneath your rivals. Survive the Sundering. Break the enemy Gate.</p>
+      <hr class="gold-rule">
+
+      <nav class="title-actions" aria-label="Primary Actions">
+        <button type="button" id="btn-play-solo" class="btn btn-primary chamfer">
+          <span id="ico-solo"></span> Play Solo
+        </button>
+        <button type="button" id="btn-play-friends" class="btn chamfer">
+          <span id="ico-friends"></span> Play with Friends
+        </button>
+        <div class="title-sub-row">
+          <button type="button" id="btn-how-to-play" class="btn btn-ghost">
+            <span id="ico-guide"></span> How to Play
+          </button>
+          <button type="button" id="btn-settings" class="btn btn-ghost">
+            <span id="ico-settings"></span> Settings
+          </button>
+        </div>
+      </nav>
+
+      <form id="title-quick-join" class="quick-join glass-panel" autocomplete="off">
+        <input id="title-room-code" class="code-input" type="text" maxlength="5" placeholder="ROOM CODE" aria-label="Join room by 5-letter code">
+        <button type="submit" class="btn btn-sm">Join</button>
+      </form>
+    </div>
+
+    <footer class="title-footer">
+      <span>AZURE PACT VS EMBER HOST</span>
+      <span>NO MANA • NO SHOP • PURE IMPACT</span>
+    </footer>
+  </main>
+
+  <!-- Screen 2: Hero Select (live 3D hero showcase visible in center stage) -->
+  <section id="screen-heroes" class="screen" aria-label="Hero Select">
+    <header class="screen-header">
+      <div class="screen-heading">
+        <h1>SELECT WARDEN</h1>
+        <span>10 CHAMPIONS • ALL ABILITIES LV 1 • ULT LV 5</span>
+      </div>
+      <button type="button" id="btn-heroes-back" class="btn btn-ghost btn-sm" data-back>Back</button>
+    </header>
+
+    <div class="heroes-main">
+      <aside class="hero-roster-panel glass-panel">
+        <div id="hero-grid" class="hero-grid" role="listbox" aria-label="Hero Roster"></div>
+      </aside>
+
+      <div class="hero-stage-spacer" aria-hidden="true">
+        <span class="stage-caption">LIVE 3D PREVIEW</span>
+      </div>
+
+      <article id="hero-dossier" class="hero-dossier-panel glass-panel" aria-live="polite"></article>
+    </div>
+
+    <footer class="heroes-footer glass-panel">
+      <div class="diff-picker-row">
+        <span class="field-label">BOT DIFFICULTY</span>
+        <div id="solo-diff-group" class="pill-group" role="group" aria-label="Bot Difficulty"></div>
+      </div>
+      <button type="button" id="btn-heroes-start" class="btn btn-primary chamfer">ENTER BATTLE</button>
+    </footer>
+  </section>
+
+  <!-- Screen 3: Play with Friends / Multiplayer Lobby -->
+  <section id="screen-lobby" class="screen" aria-label="Multiplayer Lobby">
+    <header class="screen-header">
+      <div class="screen-heading">
+        <h1>WARBAND LOBBY</h1>
+        <span id="lobby-conn-detail">CO-OP UP TO 5 PLAYERS • AZURE PACT</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span id="lobby-ping" class="field-label"></span>
+        <span id="lobby-conn-pill" class="conn-pill" data-state="idle">IDLE</span>
+        <button type="button" id="btn-lobby-back" class="btn btn-ghost btn-sm" data-back>Back</button>
+      </div>
+    </header>
+
+    <div id="lobby-error" class="lobby-error" role="alert" hidden></div>
+
+    <!-- Pre-room Create / Join Gate -->
+    <div id="lobby-entry" class="lobby-entry-wrap glass-panel chamfer">
+      <div class="field-stack">
+        <label class="field-label" for="lobby-player-name">CALLSIGN</label>
+        <input id="lobby-player-name" class="text-input" type="text" maxlength="20" placeholder="Enter your display name">
+      </div>
+      <hr class="gold-rule">
+      <div class="lobby-entry-split">
+        <button type="button" id="btn-create-room" class="btn btn-primary chamfer">Create New Room</button>
+        <form id="lobby-join-form" class="lobby-join-row" autocomplete="off">
+          <input id="lobby-code-input" class="code-input" type="text" maxlength="5" placeholder="ENTER 5-LETTER CODE" aria-label="Room Code">
+          <button type="submit" class="btn">Join Room</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Active Room View -->
+    <div id="lobby-room" class="lobby-room-grid" hidden>
+      <div class="lobby-left glass-panel">
+        <div class="lobby-team-head">
+          <div class="lobby-team-title">
+            <span id="lobby-blue-crest"></span>
+            <span>AZURE PACT SQUAD</span>
+          </div>
+          <button type="button" id="btn-lobby-leave" class="btn btn-ghost btn-sm">Leave Room</button>
+        </div>
+        <div id="lobby-roster" class="lobby-roster"></div>
+        <hr class="gold-rule">
+        <div class="field-label">CHOOSE YOUR WARDEN</div>
+        <div id="lobby-hero-strip" class="mini-hero-strip"></div>
+      </div>
+
+      <div class="lobby-right glass-panel">
+        <div class="field-label">INVITE FRIENDS</div>
+        <div class="share-card">
+          <div id="lobby-qr-wrap" class="qr-wrap"></div>
+          <div>
+            <div class="field-label">ROOM CODE</div>
+            <div id="lobby-code-display" class="room-code-big">-----</div>
+            <div id="lobby-share-url" class="share-url-line"></div>
+            <div class="share-btns">
+              <button type="button" id="btn-copy-link" class="btn btn-primary btn-sm">
+                <span id="ico-copy-link"></span> Copy Link
+              </button>
+              <button type="button" id="btn-share-link" class="btn btn-sm" hidden>
+                <span id="ico-share-link"></span> Share
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <hr class="gold-rule">
+        <div class="diff-picker-row">
+          <span class="field-label">ENEMY BOTS</span>
+          <div id="lobby-diff-group" class="pill-group" role="group" aria-label="Enemy Bot Difficulty"></div>
+        </div>
+
+        <div class="lobby-controls-row">
+          <button type="button" id="btn-lobby-ready" class="btn btn-ready">MARK READY</button>
+          <button type="button" id="btn-lobby-start" class="btn btn-primary chamfer">START MATCH</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Screen 4: Playing State placeholder (canvas + HUD visible) -->
+  <div id="screen-playing" class="screen" aria-hidden="true"></div>
+
+  <!-- ======================================================================
+       IN-MATCH HUD
+       ====================================================================== -->
+  <div id="hud-root" aria-label="Match HUD">
+    <div id="hud-damage-vignette" class="hud-damage-vignette"></div>
+
+    <!-- Top-Left: Pause & Minimap Strip -->
+    <div class="hud-top-left">
+      <button type="button" id="hud-pause-btn" class="btn btn-ghost btn-icon" aria-label="Menu" title="Menu (Esc)"></button>
+      <div class="hud-minimap-box glass-panel">
+        <canvas id="hud-minimap-canvas" width="240" height="40" aria-label="Lane minimap"></canvas>
+        <div class="minimap-label"><span>AZURE GATE</span><span>RIFT</span><span>EMBER GATE</span></div>
+      </div>
+    </div>
+
+    <!-- Top-Center: Score, Structures, Clock, Epoch Depth -->
+    <div class="hud-top">
+      <div class="hud-top-bar glass-panel chamfer">
+        <div class="hud-team-side">
+          <div class="struct-pips" aria-label="Azure Pact structures">
+            <span id="hud-st-2" class="st-pip st-pip-gate st-blue" title="Azure Gate"><i class="st-fill"></i></span>
+            <span id="hud-st-1" class="st-pip st-blue" title="Azure Inner Tower"><i class="st-fill"></i></span>
+            <span id="hud-st-0" class="st-pip st-blue" title="Azure Outer Tower"><i class="st-fill"></i></span>
+          </div>
+          <span id="hud-crest-blue"></span>
+          <span id="hud-score-blue" class="hud-score hud-score-blue">0</span>
+        </div>
+
+        <button type="button" id="hud-clock-btn" class="hud-clock-btn" title="Toggle Scoreboard (Tab)" aria-label="Match clock and scoreboard">
+          <span id="hud-clock" class="hud-clock">00:00</span>
+          <span id="hud-sudden-tag" class="hud-sudden-tag">SUDDEN DEATH</span>
+        </button>
+
+        <div class="hud-team-side">
+          <span id="hud-score-red" class="hud-score hud-score-red">0</span>
+          <span id="hud-crest-red"></span>
+          <div class="struct-pips" aria-label="Ember Host structures">
+            <span id="hud-st-3" class="st-pip st-red" title="Ember Outer Tower"><i class="st-fill"></i></span>
+            <span id="hud-st-4" class="st-pip st-red" title="Ember Inner Tower"><i class="st-fill"></i></span>
+            <span id="hud-st-5" class="st-pip st-pip-gate st-red" title="Ember Gate"><i class="st-fill"></i></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-epoch-strip">
+        <span id="hud-epoch-name">GENESIS</span>
+        <div class="epoch-track"><div id="hud-epoch-fill" class="epoch-fill"></div></div>
+        <span id="hud-epoch-depth" class="epoch-depth">DEPTH 0.0</span>
+      </div>
+    </div>
+
+    <!-- Top-Right: Telemetry & Kill Feed -->
+    <div class="hud-top-right">
+      <div id="hud-stats" class="hud-stats">
+        <span id="hud-fps">60 FPS</span>
+        <span id="hud-ping">LOCAL</span>
+      </div>
+      <div id="hud-killfeed" class="hud-killfeed" aria-live="polite"></div>
+    </div>
+
+    <!-- Sundering Warning Banner -->
+    <div id="hud-sunder-banner" class="hud-sunder-banner glass-panel" role="status" aria-live="assertive">
+      <div id="hud-sunder-title" class="sunder-title">SUNDERING IMMINENT</div>
+      <div id="hud-sunder-sub" class="sunder-sub">TERRAIN WILL SHATTER</div>
+      <div class="sunder-track"><div id="hud-sunder-fill" class="sunder-fill"></div></div>
+    </div>
+
+    <!-- Announcer Line -->
+    <div id="hud-announcer" class="hud-announcer" role="status" aria-live="polite">
+      <div id="hud-announcer-kicker" class="announcer-kicker"></div>
+      <div id="hud-announcer-text" class="announcer-text"></div>
+    </div>
+
+    <!-- Crosshair & Hitmarker -->
+    <div id="hud-crosshair" class="hud-crosshair" aria-hidden="true">
+      <span class="ch-tick ch-n"></span>
+      <span class="ch-tick ch-s"></span>
+      <span class="ch-tick ch-w"></span>
+      <span class="ch-tick ch-e"></span>
+      <span class="ch-dot"></span>
+      <span id="hud-aim-dist" class="hud-aim-dist"></span>
+    </div>
+    <div id="hud-hitmarker" class="hud-hitmarker" aria-hidden="true"></div>
+    <div id="hud-lock-hint" class="hud-lock-hint">CLICK ARENA TO LOCK AIM • ARROW KEYS OR DRAG ALSO TURN</div>
+
+    <!-- Non-blocking Augment Offer Cards -->
+    <div id="hud-augments" class="hud-augments" role="region" aria-label="Augment selection">
+      <div id="hud-aug-queue" class="aug-header">CHOOSE AUGMENT</div>
+      <div class="aug-row">
+        <button type="button" class="aug-card" data-rarity="0">
+          <div class="aug-top"><span class="aug-rarity">COMMON</span><span class="aug-key">1</span></div>
+          <div class="aug-name"></div>
+          <div class="aug-desc"></div>
+        </button>
+        <button type="button" class="aug-card" data-rarity="1">
+          <div class="aug-top"><span class="aug-rarity">RARE</span><span class="aug-key">2</span></div>
+          <div class="aug-name"></div>
+          <div class="aug-desc"></div>
+        </button>
+        <button type="button" class="aug-card" data-rarity="2">
+          <div class="aug-top"><span class="aug-rarity">EPIC</span><span class="aug-key">3</span></div>
+          <div class="aug-name"></div>
+          <div class="aug-desc"></div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Death & Respawn Banner -->
+    <div id="hud-death-panel" class="hud-death-panel glass-panel" role="status" aria-live="polite">
+      <div>
+        <div class="death-kicker">FALLEN IN BATTLE</div>
+        <div id="hud-death-killer" class="death-killer">SPECTATING ALLY</div>
+      </div>
+      <div id="hud-death-timer" class="death-timer">0.0s</div>
+    </div>
+
+    <!-- Bottom Hero Vitals & Ability Bar -->
+    <div class="hud-bottom">
+      <div id="hud-statuses" class="hud-statuses"></div>
+      <div class="hud-dock glass-panel chamfer">
+        <div class="hud-identity">
+          <svg class="xp-svg" viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="xp-track" cx="24" cy="24" r="20"/>
+            <circle id="hud-xp-ring" class="xp-fill" cx="24" cy="24" r="20"/>
+          </svg>
+          <div id="hud-hero-icon" class="hud-hero-ico"></div>
+          <div id="hud-level-num" class="hud-level-badge">1</div>
+        </div>
+
+        <div class="hud-vitals">
+          <div class="vitals-top">
+            <span id="hud-hp-text" class="hp-text"><strong>900</strong> <span class="hp-max">/ 900</span></span>
+            <span id="hud-kda-text" class="kda-text">0 / 0 / 0</span>
+          </div>
+          <div class="hp-bar" aria-label="Health and shield">
+            <div id="hud-hp-fill" class="hp-fill" style="width:100%"></div>
+            <div id="hud-shield-fill" class="shield-fill" style="width:0%"></div>
+            <div class="hp-ticks"></div>
+          </div>
+          <div id="hud-passive-wrap" class="passive-row">
+            <span id="hud-passive-label" class="passive-label">PASSIVE</span>
+            <div class="passive-track"><div id="hud-passive-fill" class="passive-fill"></div></div>
+            <span id="hud-passive-val" class="passive-val">0%</span>
+          </div>
+        </div>
+
+        <div class="hud-abilities" aria-label="Abilities">
+          <div class="ab-slot" data-slot="0"><span class="ab-ico"></span><span class="ab-sweep"></span><span class="ab-cd-num"></span><span class="ab-charges"></span><span class="ab-key">LMB</span><span class="ab-name"></span></div>
+          <div class="ab-slot" data-slot="1"><span class="ab-ico"></span><span class="ab-sweep"></span><span class="ab-cd-num"></span><span class="ab-charges"></span><span class="ab-key">RMB</span><span class="ab-name"></span></div>
+          <div class="ab-slot" data-slot="2"><span class="ab-ico"></span><span class="ab-sweep"></span><span class="ab-cd-num"></span><span class="ab-charges"></span><span class="ab-key">Q</span><span class="ab-name"></span></div>
+          <div class="ab-slot" data-slot="3"><span class="ab-ico"></span><span class="ab-sweep"></span><span class="ab-cd-num"></span><span class="ab-charges"></span><span class="ab-key">E</span><span class="ab-name"></span></div>
+          <div class="ab-slot ab-slot-ult" data-slot="4"><span class="ab-ico"></span><span class="ab-sweep"></span><span class="ab-cd-num"></span><span class="ab-charges"></span><span class="ab-key">R</span><span class="ab-name"></span></div>
+          <div class="ab-slot ab-slot-dash" data-slot="5"><span class="ab-ico"></span><span class="ab-sweep"></span><span class="ab-cd-num"></span><span class="ab-charges"></span><span class="ab-key">SHFT</span><span class="ab-name">Dash</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scoreboard Overlay -->
+    <div id="hud-scoreboard" class="hud-overlay" role="dialog" aria-label="Match Scoreboard">
+      <div class="sb-card glass-panel chamfer">
+        <div class="sb-top">
+          <strong style="font-family:var(--font-display);font-size:24px;letter-spacing:.12em">MATCH LEDGER</strong>
+          <span id="sb-meta" class="field-label"></span>
+        </div>
+        <div class="sb-teams-grid">
+          <div>
+            <div class="sb-team-head sb-team-blue"><span>AZURE PACT</span><span id="sb-blue-score">0</span></div>
+            <table class="sb-table">
+              <thead><tr><th>WARDEN</th><th class="num">LV</th><th class="num">K/D/A</th><th class="num">DMG</th><th class="num">TERR</th><th class="num">RO</th></tr></thead>
+              <tbody id="sb-blue-rows"></tbody>
+            </table>
+          </div>
+          <div>
+            <div class="sb-team-head sb-team-red"><span>EMBER HOST</span><span id="sb-red-score">0</span></div>
+            <table class="sb-table">
+              <thead><tr><th>WARDEN</th><th class="num">LV</th><th class="num">K/D/A</th><th class="num">DMG</th><th class="num">TERR</th><th class="num">RO</th></tr></thead>
+              <tbody id="sb-red-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- End-of-Match Overlay -->
+    <div id="hud-end-overlay" class="hud-overlay" role="dialog" aria-label="Match Complete">
+      <div class="sb-card glass-panel chamfer">
+        <div class="end-header">
+          <h2 id="end-verdict" class="end-verdict is-win">VICTORY</h2>
+          <div id="end-sub" class="end-sub">AZURE PACT SHATTERED THE EMBER GATE</div>
+          <div class="end-scoreline">
+            <span id="end-score-blue" class="hud-score-blue">0</span>
+            <span id="end-duration" class="field-label">00:00</span>
+            <span id="end-score-red" class="hud-score-red">0</span>
+          </div>
+        </div>
+        <div id="end-awards" class="awards-grid"></div>
+        <div class="sb-teams-grid">
+          <div>
+            <div class="sb-team-head sb-team-blue"><span>AZURE PACT</span></div>
+            <table class="sb-table">
+              <thead><tr><th>WARDEN</th><th class="num">LV</th><th class="num">K/D/A</th><th class="num">DMG</th><th class="num">TERR</th><th class="num">RO</th></tr></thead>
+              <tbody id="end-blue-rows"></tbody>
+            </table>
+          </div>
+          <div>
+            <div class="sb-team-head sb-team-red"><span>EMBER HOST</span></div>
+            <table class="sb-table">
+              <thead><tr><th>WARDEN</th><th class="num">LV</th><th class="num">K/D/A</th><th class="num">DMG</th><th class="num">TERR</th><th class="num">RO</th></tr></thead>
+              <tbody id="end-red-rows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="end-actions">
+          <button type="button" id="end-play-again" class="btn btn-primary chamfer">PLAY AGAIN</button>
+          <button type="button" id="end-return-title" class="btn btn-ghost">RETURN TO TITLE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MULTI-TOUCH OVERLAY (floating stick + look drag + thumb-arc abilities)
+       ====================================================================== -->
+  <div id="touch-layer" class="touch-layer" aria-label="Touch Controls">
+    <div id="touch-stick-zone" class="touch-stick-zone">
+      <div id="touch-stick-base" class="touch-stick-base">
+        <div id="touch-stick-knob" class="touch-stick-knob"></div>
+      </div>
+    </div>
+    <div id="touch-look-zone" class="touch-look-zone"></div>
+    <div class="touch-arc">
+      <button type="button" id="touch-btn-basic" class="t-btn t-btn-fire" data-touch-btn="basic" aria-label="Basic Attack (hold and drag to aim)">
+        <span class="touch-ico"></span><span class="touch-sweep"></span><span class="touch-cd"></span>
+      </button>
+      <button type="button" class="t-btn t-btn-ab1" data-touch-btn="ab1" aria-label="Ability 1">
+        <span class="touch-ico"></span><span class="touch-sweep"></span><span class="touch-cd"></span>
+      </button>
+      <button type="button" class="t-btn t-btn-ab2" data-touch-btn="ab2" aria-label="Ability 2">
+        <span class="touch-ico"></span><span class="touch-sweep"></span><span class="touch-cd"></span>
+      </button>
+      <button type="button" class="t-btn t-btn-ab3" data-touch-btn="ab3" aria-label="Ability 3">
+        <span class="touch-ico"></span><span class="touch-sweep"></span><span class="touch-cd"></span>
+      </button>
+      <button type="button" class="t-btn t-btn-ult" data-touch-btn="ult" aria-label="Ultimate">
+        <span class="touch-ico"></span><span class="touch-sweep"></span><span class="touch-cd"></span>
+      </button>
+      <button type="button" class="t-btn t-btn-dash" data-touch-btn="dash" aria-label="Dash">
+        <span class="touch-ico"></span><span class="touch-sweep"></span><span class="touch-cd"></span>
+      </button>
+      <button type="button" class="t-btn t-btn-jump" data-touch-btn="jump" aria-label="Jump">
+        <span class="touch-ico"><svg viewBox="0 0 24 24" fill="none"><path d="M12 19V6M6 12L12 6L18 12M5 20H19" stroke="currentColor" stroke-width="2.2"/></svg></span>
+      </button>
+      <button type="button" class="t-btn t-btn-ping" data-touch-btn="ping" aria-label="Ping">
+        <span class="touch-ico"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3V15M12 3L19 7L12 11" stroke="currentColor" stroke-width="2.2"/><ellipse cx="12" cy="18.5" rx="6" ry="2.2" stroke="currentColor" stroke-width="1.8"/></svg></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODALS: HOW TO PLAY, SETTINGS, PAUSE
+       ====================================================================== -->
+  <div id="modal-howto" class="modal" role="dialog" aria-modal="true" aria-label="How to Play">
+    <div class="modal-card glass-panel chamfer">
+      <div class="modal-head">
+        <h2>HOW TO PLAY</h2>
+        <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close" data-close-icon></button>
+      </div>
+      <div class="tab-bar" role="tablist">
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="ht-arena">Arena &amp; Epochs</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="ht-controls">Controls</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="ht-tactics">Rift &amp; Augments</button>
+      </div>
+      <div class="modal-body">
+        <div id="ht-arena" role="tabpanel">
+          <p style="margin-top:0;color:var(--ink-muted)">Push down one floating highland bridge from your Gate to shatter the enemy Outer Tower, Inner Tower, and Gate. No mana, no shop — pure relentless skirmishes.</p>
+          <div id="howto-epochs" class="epoch-grid"></div>
+          <hr class="gold-rule">
+          <p style="margin:0;font-size:12.5px;color:var(--ink-muted)"><strong>The Sundering (10 s):</strong> When match Depth crosses 4, 8, or 12, the sky darkens for 3 s, a blast wave tears the bridge apart in low gravity for 2 s, and the new Epoch assembles from the abyss over 5 s. At 15:00 Sudden Death strips tower armour; at 18:00 both Gates burn down.</p>
+        </div>
+
+        <div id="ht-controls" role="tabpanel" hidden>
+          <table class="ctrl-table">
+            <thead><tr><th>Action</th><th>Mouse / Keyboard</th><th>PlayStation / Xbox</th><th>Touch</th></tr></thead>
+            <tbody>
+              <tr><td>Move / Look</td><td>WASD / Mouse (Arrows turn)</td><td>L Stick / R Stick</td><td>Floating L Stick / Drag Right</td></tr>
+              <tr><td>Basic Attack</td><td>LMB (hold) or J</td><td>R2 / RT</td><td>Fire button (drag to aim)</td></tr>
+              <tr><td>Abilities 1 / 2 / 3</td><td>RMB (K) / Q / E</td><td>L2 (LT) / L1 (LB) / R1 (RB)</td><td>Thumb-arc buttons</td></tr>
+              <tr><td>Ultimate (Lv 5)</td><td>R</td><td>Triangle / Y</td><td>Upper-right button</td></tr>
+              <tr><td>Jump / Dash</td><td>Space / Shift</td><td>Cross (A) / Circle (B)</td><td>Inner-arc buttons</td></tr>
+              <tr><td>Pick Augment</td><td>1 / 2 / 3</td><td>D-Pad Left / Up / Right</td><td>Tap augment card</td></tr>
+              <tr><td>Ping / Scoreboard</td><td>G or MMB / Tab</td><td>D-Pad Down / Touchpad (View)</td><td>Ping button / Tap clock</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="ht-tactics" role="tabpanel" hidden>
+          <div class="epoch-grid">
+            <div class="epoch-card" style="--ep-color:var(--gold)">
+              <div class="epoch-card-top"><strong>RING-OUTS</strong><span>INSTANT KILL</span></div>
+              <p>Carve craters behind enemies or blast them off the bridge. Falling below the Rift kills instantly and credits the last attacker within 6 s.</p>
+            </div>
+            <div class="epoch-card" style="--ep-color:var(--blue)">
+              <div class="epoch-card-top"><strong>RIFT TITAN</strong><span>EPOCHS 2 &amp; 3</span></div>
+              <p>A neutral giant rises from the abyss after Sunderings into Inferno and Ascension. Land the killing blow to march it down the lane for your team.</p>
+            </div>
+            <div class="epoch-card" style="--ep-color:var(--good)">
+              <div class="epoch-card-top"><strong>AUGMENTS</strong><span>LV 3 / 6 / 9 / 12 / 15</span></div>
+              <p>Choose 1 of 3 cards on the fly without pausing combat. Unpicked offers queue cleanly until you have a breath.</p>
+            </div>
+            <div class="epoch-card" style="--ep-color:var(--red)">
+              <div class="epoch-card-top"><strong>HEALTH RELICS</strong><span>40 S RESPAWN</span></div>
+              <p>Control the four glowing bridge relics between fights to stay in lane and keep momentum rolling.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal-settings" class="modal" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="modal-card glass-panel chamfer">
+      <div class="modal-head">
+        <h2>SETTINGS</h2>
+        <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close" data-close-icon></button>
+      </div>
+      <div class="tab-bar" role="tablist">
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="st-audio">Audio</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="st-video">Video</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="st-controls">Controls &amp; Pad</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="st-touch">Touch</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="st-access">Accessibility</button>
+      </div>
+      <div class="modal-body">
+        <!-- Audio -->
+        <div id="st-audio" class="setting-grid" role="tabpanel">
+          <div class="setting-row"><label for="set-vol-master">Master Volume</label><div class="range-wrap"><input id="set-vol-master" type="range" min="0" max="1" step="0.01"><span id="set-vol-master-val" class="range-val">85%</span></div></div>
+          <div class="setting-row"><label for="set-vol-music">Music Volume</label><div class="range-wrap"><input id="set-vol-music" type="range" min="0" max="1" step="0.01"><span id="set-vol-music-val" class="range-val">65%</span></div></div>
+          <div class="setting-row"><label for="set-vol-effects">Effects Volume</label><div class="range-wrap"><input id="set-vol-effects" type="range" min="0" max="1" step="0.01"><span id="set-vol-effects-val" class="range-val">90%</span></div></div>
+        </div>
+
+        <!-- Video -->
+        <div id="st-video" class="setting-grid" role="tabpanel" hidden>
+          <div class="setting-row"><div><label>Graphics Quality</label><span class="setting-hint">Also scales resolution pixel cap for smooth 60 FPS</span></div><div id="set-quality-group" class="pill-group"></div></div>
+          <div class="setting-row"><label for="set-fov">Field of View</label><div class="range-wrap"><input id="set-fov" type="range" min="50" max="95" step="1"><span id="set-fov-val" class="range-val">74°</span></div></div>
+          <div class="setting-row"><label for="set-shake">Camera Shake</label><div class="range-wrap"><input id="set-shake" type="range" min="0" max="1" step="0.05"><span id="set-shake-val" class="range-val">85%</span></div></div>
+          <div class="setting-row"><label for="set-show-stats">Show FPS &amp; Ping</label><input id="set-show-stats" type="checkbox"></div>
+        </div>
+
+        <!-- Controls & Gamepad -->
+        <div id="st-controls" class="setting-grid" role="tabpanel" hidden>
+          <div class="setting-row"><label for="set-mouse-sens">Mouse / Trackpad Sensitivity</label><div class="range-wrap"><input id="set-mouse-sens" type="range" min="0.25" max="2.5" step="0.05"><span id="set-mouse-sens-val" class="range-val">1.00x</span></div></div>
+          <div class="setting-row"><label for="set-invert-y">Invert Vertical Look</label><input id="set-invert-y" type="checkbox"></div>
+          <div class="setting-row"><label for="set-aim-assist">Aim Assist (Gamepad &amp; Touch)</label><input id="set-aim-assist" type="checkbox"></div>
+          <div class="setting-row"><div><label for="set-trackpad">Trackpad-Friendly Look</label><span class="setting-hint">Turn camera without pointer lock; use arrow keys anytime</span></div><input id="set-trackpad" type="checkbox"></div>
+          <div class="setting-row"><label for="set-tap-attack">Tap-to-Attack (Trackpad)</label><input id="set-tap-attack" type="checkbox"></div>
+          <div class="setting-row"><label for="set-arrow-speed">Arrow-Key Camera Speed</label><div class="range-wrap"><input id="set-arrow-speed" type="range" min="0.8" max="4.5" step="0.1"><span id="set-arrow-speed-val" class="range-val">2.2</span></div></div>
+          <hr class="gold-rule">
+          <div class="setting-row"><label for="set-pad-deadzone">Gamepad Stick Deadzone</label><div class="range-wrap"><input id="set-pad-deadzone" type="range" min="0.05" max="0.35" step="0.01"><span id="set-pad-deadzone-val" class="range-val">16%</span></div></div>
+          <div class="setting-row"><label for="set-pad-curve">Gamepad Response Curve</label><div class="range-wrap"><input id="set-pad-curve" type="range" min="1.0" max="3.0" step="0.1"><span id="set-pad-curve-val" class="range-val">1.8</span></div></div>
+          <div class="setting-row"><label for="set-pad-sens">Gamepad Look Sensitivity</label><div class="range-wrap"><input id="set-pad-sens" type="range" min="0.4" max="2.2" step="0.05"><span id="set-pad-sens-val" class="range-val">1.00x</span></div></div>
+          <div class="setting-row"><label for="set-pad-rumble">Controller Vibration</label><input id="set-pad-rumble" type="checkbox"></div>
+          <div class="setting-row"><label for="set-pad-glyphs">Controller Button Prompts</label><select id="set-pad-glyphs" class="select-input"><option value="auto">Auto-Detect</option><option value="ps">PlayStation (DualSense)</option><option value="xbox">Xbox</option></select></div>
+          <hr class="gold-rule">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="field-label">KEYBINDINGS (CLICK TO REBIND)</span>
+            <button type="button" id="btn-reset-binds" class="btn btn-ghost btn-sm">Reset Defaults</button>
+          </div>
+          <div id="keybind-list" class="kb-grid"></div>
+        </div>
+
+        <!-- Touch -->
+        <div id="st-touch" class="setting-grid" role="tabpanel" hidden>
+          <div class="setting-row"><label for="set-touch-mode">Touch Controls Overlay</label><select id="set-touch-mode" class="select-input"><option value="auto">Auto (Touch Devices)</option><option value="on">Always Show</option><option value="off">Off</option></select></div>
+          <div class="setting-row"><label for="set-touch-scale">Button &amp; Stick Size</label><div class="range-wrap"><input id="set-touch-scale" type="range" min="0.75" max="1.35" step="0.05"><span id="set-touch-scale-val" class="range-val">100%</span></div></div>
+          <div class="setting-row"><label for="set-touch-opacity">Controls Opacity</label><div class="range-wrap"><input id="set-touch-opacity" type="range" min="0.35" max="1" step="0.05"><span id="set-touch-opacity-val" class="range-val">82%</span></div></div>
+          <div class="setting-row"><label for="set-touch-look">Look-Drag Sensitivity</label><div class="range-wrap"><input id="set-touch-look" type="range" min="0.4" max="2.2" step="0.05"><span id="set-touch-look-val" class="range-val">1.00x</span></div></div>
+          <div class="setting-row"><label for="set-touch-left">Left-Handed Layout (Mirrored)</label><input id="set-touch-left" type="checkbox"></div>
+          <div class="setting-row"><label for="set-touch-haptics">Touch Haptics (Vibration)</label><input id="set-touch-haptics" type="checkbox"></div>
+        </div>
+
+        <!-- Accessibility -->
+        <div id="st-access" class="setting-grid" role="tabpanel" hidden>
+          <div class="setting-row"><label for="set-reduced-motion">Reduced Motion</label><input id="set-reduced-motion" type="checkbox"></div>
+          <div class="setting-row"><label for="set-cb-shapes">Colour-Blind Team Shapes (Diamond vs Hex)</label><input id="set-cb-shapes" type="checkbox"></div>
+          <div class="setting-row"><label for="set-hud-scale">HUD Scale</label><div class="range-wrap"><input id="set-hud-scale" type="range" min="0.85" max="1.2" step="0.05"><span id="set-hud-scale-val" class="range-val">100%</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Menu Modal -->
+  <div id="modal-pause" class="modal" role="dialog" aria-modal="true" aria-label="Pause Menu">
+    <div class="modal-card modal-card-sm glass-panel chamfer">
+      <div class="modal-head">
+        <h2>PAUSED</h2>
+        <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Resume" data-close-icon></button>
+      </div>
+      <div class="modal-body pause-stack">
+        <button type="button" id="btn-pause-resume" class="btn btn-primary chamfer">Resume Match</button>
+        <button type="button" id="btn-pause-settings" class="btn">Settings</button>
+        <button type="button" id="btn-pause-howto" class="btn btn-ghost">How to Play</button>
+        <hr class="gold-rule">
+        <button type="button" id="btn-pause-quit" class="btn btn-danger">Quit to Title</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
