@@ -18,7 +18,7 @@ using namespace gfx;
 namespace {
 struct Tier { int texture, cascades, shadowRes; float cascadeR[3]; float scale, minScale; int maxPixels; int lights, scenery; float grass; float meshMs; };
 const Tier kTiers[4] = {
-  {256, 1, 1024, {30, 0, 0}, .72f, .45f, 900000, 4, 7, 0, 1.6f},
+  {256, 1, 1024, {30, 0, 0}, .85f, .45f, 620000, 4, 7, 0, 1.6f},
   {512, 2, 1536, {15, 62, 0}, .9f, .55f, 1900000, 8, 12, 34, 2.2f},
   {512, 3, 2048, {13, 38, 105}, 1.f, .6f, 3400000, 16, 18, 52, 3.f},
   {1024, 3, 3072, {13, 38, 110}, 1.f, .7f, 6000000, 16, 18, 74, 4.f}};

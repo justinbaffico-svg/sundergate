@@ -21,11 +21,11 @@ float blades(vec2 uv) {
 }
 float height(vec2 uv) {
   if (uLayer == 0) return blades(uv) * .78 + .16 + .22 * fbm(uv, 5., 3, 1u);
-  if (uLayer == 1) { Vor v = vor((uv + .02 * fbm(uv, 8., 2, 9u)) * 14., 14., 21u); float st = rnd(v.id) > .62 ? sat(1. - v.f1 / (.16 + .22 * rnd(hsh(v.id)))) : 0.; return .4 + .42 * fbm(uv, 5., 5, 20u) + .34 * sqrt(st) - .12 * crackLine(uv, 5., 23u, .035); }
+  if (uLayer == 1) { Vor v = vor((uv + .02 * fbm(uv, 8., 2, 9u)) * 14., 14., 21u); float st = rnd(v.id) > .80 ? sat(1. - v.f1 / (.12 + .30 * rnd(hsh(v.id)))) : 0.; return .4 + .55 * fbm(uv, 5., 6, 20u) + .34 * sqrt(st) - .12 * crackLine(uv, 5., 23u, .035); }
   if (uLayer == 2) return .42 + .62 * facets(uv, 4., 31u, 1.5, .34) + .05 * fbm(uv, 24., 3, 37u);
   if (uLayer == 3) { Vor v = vor((uv + .03 * vec2(fbm(uv, 6., 3, 41u), fbm(uv, 6., 3, 42u))) * 5., 5., 40u); float e = v.f2 - v.f1; vec2 g = rnd2(v.id) - .5; return .55 + dot(g, v.d) * .3 + .16 * fbm(uv, 12., 4, 44u) - .62 * (1. - smoothstep(.0, .13, e)) - .16 * crackLine(uv, 13., 46u, .05); }
   if (uLayer == 4) return .4 + .75 * facets(uv, 3., 51u, 1.9, .12);
-  if (uLayer == 5) return .55 + .32 * facets(uv, 2., 61u, 1.0, .1) + .02 * sin(26. * vor(uv * 4., 4., 63u).f1);
+  if (uLayer == 5) return .55 + .32 * facets(uv, 2., 61u, 1.0, .1) + .10 * vor(uv * 4., 4., 63u).f1;
   if (uLayer == 6) { float w = fbm(uv, 4., 3, 71u); return .5 + .13 * sin((uv.y * 9. + w * 1.1) * 6.2831853) + .2 * w + .1 * gn(uv * 90., 90., 74u); }
   if (uLayer == 7) { Vor v = vor((uv + .03 * fbm(uv, 7., 3, 81u)) * 7., 7., 82u); vec2 g = rnd2(v.id) - .5; return .6 + .2 * dot(g, v.d) + .15 * fbm(uv, 8., 5, 84u) - .3 * smoothstep(.22, .5, fbm(uv, 9., 3, 86u)) - .1 * crackLine(uv, 3., 87u, .025); }
   if (uLayer == 8) { float w = fbm(vec2(uv.x, uv.y), 3., 3, 91u); float g = gn(vec2(uv.x * 4., uv.y * 40. + w * 3.), 40., 92u) * .5 + gn(vec2(uv.x * 8., uv.y * 96.), 96., 93u) * .3; return .55 + .35 * g - .4 * pow(sat(gn(vec2(uv.x * 3., uv.y * 16. + w * 2.), 48., 95u) * 1.6), 3.); }
@@ -37,7 +37,7 @@ void main() {
   float hx = height(uv + vec2(uPx, 0.)), hy = height(uv + vec2(0., uPx)); float amp[11] = float[11](.022, .055, .085, .080, .060, .030, .026, .036, .022, .016, .0);
   n = normalize(vec3((h - hx) / uPx * amp[uLayer], (h - hy) / uPx * amp[uLayer], 1.)); float big = fbm(uv, 2., 4, 7u), mid = fbm(uv, 7., 3, 8u);
   if (uLayer == 0) { float t = sat(h * 1.2 - .12); alb = mix(vec3(.026, .062, .011), vec3(.145, .250, .038), t); alb = mix(alb, vec3(.235, .245, .060), smoothstep(.05, .5, big + mid * .5) * .55); rough = .86; }
-  if (uLayer == 1) { alb = mix(vec3(.060, .034, .019), vec3(.215, .130, .072), sat(h)); alb = mix(alb, vec3(.24, .20, .155), smoothstep(.72, .95, h) * .7); rough = .95 - .15 * h; }
+  if (uLayer == 1) { alb = mix(vec3(.050, .031, .019), vec3(.200, .128, .075), sat(h)); alb = mix(alb, vec3(.135, .115, .060), smoothstep(.0, .5, big) * .5); alb = mix(alb, vec3(.24, .20, .155), smoothstep(.72, .95, h) * .7); rough = .95 - .15 * h; }
   if (uLayer == 2) { alb = mix(vec3(.105, .098, .098), vec3(.350, .315, .275), sat(h * 1.1)); alb = mix(alb, vec3(.33, .235, .155), sat(big * 1.2 + .1) * .5); alb *= .86 + .35 * mid; rough = .82; }
   if (uLayer == 3) { alb = mix(vec3(.013, .012, .014), vec3(.082, .074, .076), sat(h)); alb = mix(alb, vec3(.12, .085, .07), sat(mid) * .5); rough = .68 - .2 * sat(h - .5); Vor v = vor((uv + .03 * vec2(fbm(uv, 6., 3, 41u), fbm(uv, 6., 3, 42u))) * 5., 5., 40u); float e = v.f2 - v.f1, run = smoothstep(-.05, .30, fbm(uv, 3., 4, 48u)); mask = (1. - smoothstep(.0, .03 + .11 * run, e)) * run * (.55 + .45 * sat(.5 + mid * 2.)); mask = max(mask, .8 * crackLine(uv, 11., 46u, .035) * smoothstep(.12, .42, fbm(uv, 4., 3, 49u))); }
   if (uLayer == 4) { alb = mix(vec3(.10, .035, .26), vec3(.46, .28, .86), sat(h * 1.1)); alb = mix(alb, vec3(.70, .78, 1.), pow(sat(h), 4.) * .6); rough = .16 + .2 * sat(-mid); mask = crackLine(uv, 3., 55u, .06) * .8 + .2 * sat(h - .3); }

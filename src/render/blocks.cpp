@@ -121,7 +121,7 @@ const char* Blocks::kFs = R"(
 in vec3 vP; in vec3 vN; in vec3 vL; in vec3 vLn; in vec2 vUv; flat in vec4 vMisc; flat in vec3 vHalf; flat in vec4 vRot; layout(location=0) out vec4 oCol;
 vec3 qr(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
-  float seed = vMisc.y / 255., fade = vMisc.w / 255.; int mat = int(vMisc.x + .5); if (fade < .99 && ign(gl_FragCoord.xy) > fade) discard;
+  float seed = vMisc.y / 255., fade = vMisc.w / 255.; int mat = int(vMisc.x + .5); if (fade < .99 && texture(uNoise, vL.xz * .8 + vL.y * .55 + seed).r > .12 + fade * .78) discard;
   Surf s; s.p = vP; s.metal = 0.; s.thin = 0.; s.emi = vec3(0.); s.ao = 1.; vec4 m0 = texture(uNoise, vP.xz * .013 + vP.y * .004);
 #ifdef CUT
   vec4 b = texture(uMatB, vec3(vUv, 10.), -.6); float al = (b.w - .42) / max(fwidth(b.w), .02) + .5; if (al < .5) discard; vec4 a = texture(uMatA, vec3(vUv, 10.));

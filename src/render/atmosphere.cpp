@@ -4,9 +4,9 @@ namespace sg {
 using namespace gfx;
 static const Look kLooks[4] = {
   { // GENESIS: long warm sun, clean blue air, a sea of cloud over embers
-    {.42f, .50f, -.76f}, {4.9f, 3.75f, 2.45f}, {.42f, .64f, 1.02f}, {.60f, .66f, .74f}, {.95f, .48f, .22f}, {.46f, .69f, .98f}, .0019f, {1.45f, 1.10f, .74f}, .030f, {.70f, .66f, .80f}, .030f,
+    {.42f, .50f, -.76f}, {4.9f, 3.75f, 2.45f}, {.42f, .64f, 1.02f}, {.60f, .66f, .74f}, {.95f, .48f, .22f}, {.46f, .69f, .98f}, .0019f, {1.45f, 1.10f, .74f}, .030f, {.50f, .58f, .82f}, .026f,
     {.075f, .215f, .56f}, {.27f, .52f, .90f}, {.78f, .86f, .96f}, {1.75f, 1.52f, 1.26f}, {.42f, .50f, .70f}, .46f, 0, 0, 0,
-    {.30f, .075f, .055f}, {3.2f, 1.05f, .34f}, .85f, 1.02f, {.66f, .72f, .94f}, {.36f, .42f, .12f}, 0, {2.6f, .72f, .12f}, .55f,
+    {.20f, .045f, .050f}, {3.4f, .92f, .16f}, .85f, 1.0f, {.42f, .56f, .88f}, {.36f, .42f, .12f}, 0, {2.6f, .72f, .12f}, .55f,
     {.004f, .006f, .014f}, {1.03f, 1.f, .965f}, 1.10f, 1.16f, 1.f, .055f, .75f, .42f, 1.f, 1.f },
   { // FRACTURE: low amber sun through dust
     {.56f, .36f, -.74f}, {5.2f, 3.05f, 1.50f}, {.34f, .47f, .78f}, {.50f, .46f, .50f}, {1.15f, .40f, .12f}, {.56f, .42f, .35f}, .0036f, {1.75f, .92f, .42f}, .034f, {.92f, .36f, .12f}, .05f,
@@ -21,7 +21,7 @@ static const Look kLooks[4] = {
   { // ASCENSION: indigo void, aurora, the sky torn open
     {-.34f, .56f, -.75f}, {1.75f, 1.75f, 2.6f}, {.17f, .27f, .66f}, {.22f, .17f, .50f}, {.85f, .14f, 1.05f}, {.060f, .055f, .200f}, .0040f, {.55f, .30f, 1.05f}, .026f, {.20f, .045f, .38f}, .045f,
     {.006f, .008f, .034f}, {.018f, .022f, .095f}, {.115f, .062f, .270f}, {.32f, .24f, .72f}, {.020f, .016f, .070f}, .38f, 1.f, 1.f, 1.f,
-    {.050f, .012f, .16f}, {2.3f, .30f, 3.6f}, 1.05f, .86f, {.045f, .035f, .150f}, {.42f, .26f, .70f}, 1.f, {2.3f, .34f, 3.0f}, 1.15f,
+    {.050f, .012f, .16f}, {1.45f, .24f, 2.7f}, .95f, .92f, {.045f, .035f, .150f}, {.42f, .26f, .70f}, 1.f, {2.3f, .34f, 3.0f}, 1.15f,
     {.006f, .002f, .016f}, {.97f, .99f, 1.05f}, 1.0f, 1.20f, 1.12f, .085f, .55f, .0f, 1.2f, 1.1f }};
 
 void Atmosphere::update(const FrameInput& f) {
@@ -51,6 +51,7 @@ vec3 rift(vec3 d, vec3 ro) {
   float t = uCam.w, dy = min(d.y, -.004), tb = (-50. - ro.y) / dy, tm = (-27. - ro.y) / dy; vec2 g = (ro.xz + d.xz * tb) * .0042, m = (ro.xz + d.xz * tm) * .0052;
   // Incandescent veins under a crust, domain warped so the flow never repeats.
   vec2 w = vec2(n0(g * .7 + t * .006), n0(g * .7 + .5 - t * .005)) - .5; float a = n0(g * 1.4 + w * .9 + t * .004), b = n0(g * 3.1 - w * 1.2 - t * .009); float ridge = 1. - abs(a * 2. - 1.) * 2.2, vein = pow(sat(ridge), 3.8) + .35 * pow(sat(1. - abs(b * 2. - 1.) * 2.4), 4.) * sat(ridge + .55);
+  vein *= .25 + .75 * exp(-tb * .0055);   // calm toward the horizon, where detail would only shimmer
   float core = exp(-dot(g, g) * .30); vec3 c = uRiftDeep.rgb * (.35 + .9 * smoothstep(.35, .75, n0(g * .55 - w * .3))) + uRiftHot.rgb * vein * (.45 + .55 * core); c *= uRiftDeep.w;
   // Mist rides above it and catches the glow from below.
   float c1 = cloudField(m * 1.7 + 3.1, t * 2.), cov = smoothstep(.66 - .42 * uRiftHot.w, 1.02 - .42 * uRiftHot.w, c1); vec3 mist = uMist.rgb * (.55 + .75 * smoothstep(.35, .85, c1)) + uRiftHot.rgb * .10 * (1. - cov) * uRiftDeep.w;

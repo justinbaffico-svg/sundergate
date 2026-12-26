@@ -64,7 +64,7 @@ void Actors::update(const FrameInput& f, const Frustum& view, float reach) {
     std::sort(items[k], items[k] + count[k], [](const Item& a, const Item& b) { return a.ghost != b.ghost ? !a.ghost : a.key < b.key; }); Range& g = range_[k]; g = {rows_, 0, 0};
     for (int i = 0; i < count[k] && rows_ < ROWS; i++) {
       const ActorView& a = f.actors[size_t(items[k][i].actor)]; const Model& m = models_[k]; float* row = &data_[size_t(rows_ * ROW * 4)]; u32 id = a.id == ID_NONE ? 5000u + u32(a.pos.x * 4 + 400) : a.id; State& s = state(id, a.model, a.animTime); s.seen = f.time; pose(a, m, s, f.dt, row);
-      float* q = row + PARAM * 4; Vec3 team = a.team == BLUE ? Vec3{.10f, .48f, 1.f} : a.team == RED ? Vec3{1.f, .20f, .05f} : a.model == MDL_TITAN ? Vec3{1.f, .45f, .1f} : Vec3{.35f, 1.f, .5f};
+      float* q = row + PARAM * 4; Vec3 team = a.team == BLUE ? Vec3{.10f, .48f, 1.f} : a.team == RED ? Vec3{1.f, .13f, .022f} : a.model == MDL_TITAN ? Vec3{1.f, .45f, .1f} : Vec3{.35f, 1.f, .5f};
       float dissolve = 0; if (a.flags & AF_DEAD) dissolve = a.model < NUM_HERO_KITS ? smoothstep(1.1f, 2.7f, a.animTime) : a.model == MDL_TITAN ? smoothstep(2.f, 3.9f, a.animTime) : smoothstep(.35f, 1.15f, a.animTime);
       const float P[16] = {team.x, team.y, team.z, a.hitFlash, a.flags & AF_STUNNED ? 1.f : 0.f, a.flags & AF_BURNING ? 1.f : 0.f, a.flags & AF_PARRY ? 1.f : 0.f, dissolve, a.pos.x, a.pos.y, a.pos.z, a.flags & AF_ENEMY ? 0.f : 1.f, a.height, float(hash32(id) & 255) / 255.f, a.flags & AF_INVULNERABLE ? 1.f : 0.f, a.flags & AF_LOCAL ? .5f : a.model < NUM_HERO_KITS ? 1.f : a.model <= MDL_MINION_SIEGE ? .75f : .25f};
       std::copy(P, P + 16, q); rows_++; if (items[k][i].ghost) { g.ghost++; ghosts_++; } else g.solid++;
@@ -100,6 +100,9 @@ void main() {
   vec3 v = normalize(uCam.xyz - vP), n = normalize(vN); if (!gl_FrontFacing) n = -n; float y = sat((vP.y - vPos.y) / vMisc.x), t = uCam.w;
   float cut = texture(uNoise, vT.xy * .35 + vT.z * .23).r * .75 + texture(uNoise, vT.zy * 1.3).g * .35; if (vFx.w > .01 && cut < vFx.w * 1.15 + (1. - y) * vFx.w * .2) discard;
   Surf s; s.p = vP; s.alb = mix(vC.rgb, vTeam.rgb * (.35 + .65 * lum(vC.rgb)), vM.w * .9); s.rough = vM.x; s.metal = vM.y; s.ao = vC.a; s.thin = 0.; s.emi = mix(vC.rgb, vTeam.rgb, vM.w) * vM.z * 8.;
+  if (uDetail > .5 && vM.z > .02) {   // energy inside structures drifts and burns instead of sitting as flat paint
+    vec2 e = vT.zy * .16; float f1 = texture(uNoise, e + vec2(t * .021, -t * .034)).r, f2 = texture(uNoise, e * 2.3 + (f1 - .5) * .5 - vec2(t * .03, t * .05)).b, f = sat(f1 * 1.5 - .3) * f2 * 2.2; s.emi *= .20 + .75 * f * f + .30 * pow(1. - sat(abs(dot(n, v))), 2.); }
+  s.alb *= 1. - .85 * sat(vM.z * 2.);   // glowing parts are light, not paint
   // Surface grain from the shared material library: stone on structures, brushed metal and weave on people.
   vec3 ln = normalize(cross(dFdx(vT), dFdy(vT)) + 1e-9), bw = triWeights(ln); float sc = uDetail > .5 ? .30 : 1.6; vec3 q = vT * sc, g = vec3(0.); float layer = vM.y > .5 ? 9. : uDetail > .5 ? 7. : 6.;
   vec4 a = textureGrad(uMatA, vec3(q.zy, layer), dFdx(q.zy), dFdy(q.zy)) * bw.x + textureGrad(uMatA, vec3(q.xz, layer), dFdx(q.xz), dFdy(q.xz)) * bw.y + textureGrad(uMatA, vec3(q.xy, layer), dFdx(q.xy), dFdy(q.xy)) * bw.z;
