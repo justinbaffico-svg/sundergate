@@ -14,22 +14,46 @@ using Bytes = std::vector<u8>;
 struct Writer {
   Bytes& b;
   void byte(u8 n) { b.push_back(n); }
-  void word(u16 n) { byte(u8(n)); byte(u8(n >> 8)); }
-  void number(u32 n) { word(u16(n)); word(u16(n >> 16)); }
+  void word(u16 n) {
+    byte(u8(n));
+    byte(u8(n >> 8));
+  }
+  void number(u32 n) {
+    word(u16(n));
+    word(u16(n >> 16));
+  }
 };
 struct Reader {
   std::span<const u8> b;
   bool ok = true;
   std::span<const u8> take(size_t n) {
-    if (n > b.size()) { ok = false; return {}; }
-    auto s = b.first(n); b = b.subspan(n); return s;
+    if (n > b.size()) {
+      ok = false;
+      return {};
+    }
+    auto s = b.first(n);
+    b = b.subspan(n);
+    return s;
   }
-  u8 byte() { auto s = take(1); return s.empty() ? 0 : s.front(); }
-  u16 word() { u16 lo = byte(); return lo | u16(byte() << 8); }
-  u32 number() { u32 lo = word(); return lo | (u32(word()) << 16); }
+  u8 byte() {
+    auto s = take(1);
+    return s.empty() ? 0 : s.front();
+  }
+  u16 word() {
+    u16 lo = byte();
+    return lo | u16(byte() << 8);
+  }
+  u32 number() {
+    u32 lo = word();
+    return lo | (u32(word()) << 16);
+  }
   bool done() const { return ok && b.empty(); }
 };
-struct Input { InputCmd cmd; u32 ack = 0; bool resync = false; };
+struct Input {
+  InputCmd cmd;
+  u32 ack = 0;
+  bool resync = false;
+};
 void encodeInput(Bytes&, const Input&);
 bool decodeInput(Reader, Input&);
 void encodeSnapshot(Writer, const MatchState&, const MatchState& base, int owner);

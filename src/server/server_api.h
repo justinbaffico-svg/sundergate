@@ -10,6 +10,7 @@ int srv_input(int slot, int len);
 int srv_step();
 const sg::u8* srv_frame(int slot);
 int srv_size();
+int srv_pending(int slot);
 sg::u32 srv_tick();
 sg::u32 srv_hash();
 int srv_kit(int slot);
@@ -18,5 +19,5 @@ int srv_kit(int slot);
 namespace sg {
 class Sim;
 const Sim& serverForTest();
-}
+} // namespace sg
 #endif
