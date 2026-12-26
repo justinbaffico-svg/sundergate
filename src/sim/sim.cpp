@@ -12,6 +12,7 @@ void placeRelics(MatchState& s, const World& w) {
       continue;
     }
     auto place = [&](Vec3 p) {
+      if (!w.onLane(p.x, p.z)) return false;
       float y = w.groundY(p.x, p.z, 4);
       if (y < -1 || y > 1 || std::abs(y - w.navHeight(p.x, p.z)) > .65f) return false;
       if (w.groundY(p.x, p.z + .7f, 3) < y - 1 || w.groundY(p.x, p.z - .7f, 3) < y - 1) return false;
@@ -24,7 +25,7 @@ void placeRelics(MatchState& s, const World& w) {
     if (r.active && place(r.pos)) continue;
     r.active = 0;
     float side = i < 2 ? -1.f : 1.f;
-    for (int dx = 0; dx <= 20 && !r.active; ++dx) {
+    for (int dx = 0; dx <= (i % 2 ? 32 : 22) && !r.active; ++dx) {
       float x = ((i % 2 ? 38 : 14) + dx) * side;
       for (int z = 5; z >= -5; --z)
         if (place({x, 0, i % 2 ? float(z) : -float(z)})) break;
@@ -151,8 +152,6 @@ void SimOps::heroStep(EntityId i) {
   u16 pressed = input.buttons & ~sim.prevButtons_[i];
   sim.prevButtons_[i] = input.buttons;
   if (now % TICK_HZ == 0) xp(i, 1.68f);
-  // The opening wave carries a short-lived armour blessing.
-  if (now == s.startTick + 1) status(from(i), i, ST_ARMOR, 32, 500);
   offer(i, pressed);
   for (int k = 0; k < SLOT_COUNT; k++)
     if (now >= h.readyAt[k] && !h.charges[k] && !(k == 1 && hist.recharge)) h.charges[k] = 1;

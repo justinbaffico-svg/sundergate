@@ -47,7 +47,7 @@ void SimOps::status(Attack a, EntityId j, u8 type, float seconds, float mag) {
       return;
   } else if (isHero(j)) {
     auto& h = s.heroes[j];
-    if (!h.isBot && (type == ST_ROOT || type == ST_AIRBORNE || type == ST_STUN) &&
+    if (!h.isBot && isHero(a.src) && s.heroes[a.src].isBot && (type == ST_ROOT || type == ST_AIRBORNE || type == ST_STUN) &&
         sim.cfg_.difficulty <= DF_VETERAN) {
       auto& ready = rt.heroes[j].controlReady;
       if (now < ready) return;
@@ -197,14 +197,14 @@ bool SimOps::damage(Attack a, EntityId j, float amount, bool proc, bool melee) {
       else {
         bool close = distXZ(src->mv.pos, x.pos) < 16;
         amount *= close ? 1.f : .12f;
-        if (s.epoch == 3) amount *= 2;
+        if (s.epoch == 3) amount *= 1.6f;
       }
       if (a.slot == 0 && has(*src, RAM)) amount *= 2;
     }
   }
   // Ascension exposes the foundations. A successful late push can finish
   // before the defending team has time to respawn.
-  if (isStructure(j)) amount *= 1 + 3 * smoothstep(630, 960, s.seconds());
+  if (isStructure(j)) amount *= 1 + 3.5f * smoothstep(630, 960, s.seconds());
   if (src) {
     if (src->isBot)
       amount *= sim.cfg_.difficulty == DF_RECRUIT ? .85f : sim.cfg_.difficulty == DF_NIGHTMARE ? 1.15f : 1.f;

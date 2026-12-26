@@ -530,7 +530,7 @@ TEST(sim_relic_shelves) {
       CHECK(s.epoch == epoch);
     }
     for (auto& r : s.pickups) {
-      CHECK(r.active);
+      CHECK(r.active && sim->world.onLane(r.pos.x, r.pos.z));
       CHECK(std::abs(sim->world.groundY(r.pos.x, r.pos.z, 4) + .7f - r.pos.y) < .02f);
     }
     Vec3 p = s.pickups[0].pos;
@@ -563,4 +563,31 @@ TEST(sim_recruit_control_recovery_and_ping) {
   SimOps later(sim);
   later.status(later.from(6), 0, ST_ROOT, 1);
   CHECK(active(h, ST_ROOT, sim.s.tick));
+}
+
+TEST(sim_siege_repairs_severed_lane) {
+  auto sim = duel();
+  auto& s = sim->s;
+  auto& w = sim->world;
+  for (auto& h : s.heroes) h.alive = 0;
+  tick(*sim);
+  for (auto& m : s.minions) m.alive = 0;
+  for (float z = -24; z <= 24; z += 3)
+    for (float y = 0; y >= -12; y -= 3)
+      sim->terrain({OP_CARVE, MT_ROCK, {0, y, z}, 3.6f});
+  tick(*sim);
+  CHECK(w.groundY(0, 0, 2) < RIFT_KILL_Y);
+  auto& crew = s.minions[0];
+  crew = {};
+  crew.team = BLUE;
+  crew.type = MN_SIEGE;
+  crew.hp = crew.maxHp = 1450;
+  crew.alive = 1;
+  crew.pos = {-12, 0, 0};
+  bool repaired = false;
+  for (int n = 0; n < int(secs(11)); ++n) {
+    tick(*sim);
+    for (auto& op : sim->ops()) repaired |= op.kind == OP_HEAL;
+  }
+  CHECK(repaired && crew.alive && crew.pos.x > 3);
 }

@@ -378,17 +378,23 @@ void steer(Ctx& c, InputCmd& cmd) {
     if ((c.threat.big || c.threat.eta < .4f) && dashReady(c) && (c.threat.big || c.hpF < .7f)) dash = c.threat.away;
   }
 
-  if (mv.grounded && c.w.navHeight(c.pos.x, c.pos.z) < NO_FLOOR && (c.pos.y > 1 || m.stuck >= 2)) {
-    Vec3 toward; float distance;
-    if (!nearestGround(c, c.pos, toward, distance) && std::abs(c.pos.z) > 12) {
-      toward = {0, 0, c.pos.z > 0 ? -1.f : 1.f};
-      distance = 10;
-    }
-    if (lengthSq(toward) > .5f) {
-      cmd.moveX = toward.x; cmd.moveZ = toward.z;
-      if (distance > 2) cmd.buttons |= BTN_JUMP;
-      if (distance > 4 && dashReady(c)) cmd.buttons |= BTN_DASH;
-      return;
+  // Cover and the underside of a bridge can share an XZ column. Commit
+  // to an actual landing on the lane instead of steering back onto the
+  // same block when the coarse flow field becomes valid for one tick.
+  if (mv.grounded && (c.pos.y > 1 || m.stuck >= 2) && c.w.navHeight(c.pos.x, c.pos.z) < NO_FLOOR) {
+    Vec3 inward{0, 0, c.pos.z > 0 ? -1.f : 1.f};
+    for (float angle : {0.f, .6f, -.6f, 1.2f, -1.2f, 2.f, -2.f, PI}) {
+      auto toward = turn(inward, angle);
+      for (float distance : {4.f, 6.f, 8.f}) {
+        auto q = c.pos + toward * distance;
+        float y = c.w.groundY(q.x, q.z, 4);
+        if (y < -1.5f || y > 1 || c.w.navHeight(q.x, q.z) < -1.5f) continue;
+        cmd.moveX = m.hopX = toward.x;
+        cmd.moveZ = m.hopZ = toward.z;
+        cmd.buttons |= BTN_JUMP;
+        m.hopUntil = t + secs(.85f);
+        return;
+      }
     }
   }
   if (m.trapped) { want = path; jump = t % 10 == 0; urgent = travel = true; dash = {}; if (nearest > 9 || t % 90 < 45) climbOut(c, path); }

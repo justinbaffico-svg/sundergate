@@ -94,6 +94,7 @@ struct Ctx {
   u32 tick; u8 team; float f; int ally0, foe0;      ///< f = lane sign, ally0/foe0 = first hero index of each side
   Vec3 pos, eye; float hpF;
   bool vis[TEAM_SIZE] = {}; Vec3 epos[TEAM_SIZE]; float ed[TEAM_SIZE] = {};  ///< noticed enemies, where they are believed to be
+  int difficulty = DF_VETERAN;
   int foes = 0, friends = 0; float adv = .5f;       ///< within 16 m; friends includes me
   Threat threat; Hazard haz[8]; int hazards = 0;
   bool los(int e) const { return m.los >> e & 1; }

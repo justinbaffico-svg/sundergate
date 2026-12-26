@@ -58,6 +58,7 @@ public:
 
   // Navigation over the live terrain. 1.6 m columns; refreshed incrementally as the world changes.
   float navHeight(float x, float z) const;    ///< walkable height or -1000
+  bool onLane(float x, float z) const;  ///< connected to at least one Gate by the current walk/jump graph
   Vec3 flowDir(int team, Vec3 pos) const;     ///< unit XZ direction toward the enemy Gate around holes
   bool pathStep(Vec3 from, Vec3 to, Vec3& outDir) const;  ///< local steering toward an arbitrary point; false if unreachable
 
