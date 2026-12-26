@@ -18,7 +18,7 @@ using namespace gfx;
 namespace {
 struct Tier { int texture, cascades, shadowRes; float cascadeR[3]; float scale, minScale; int maxPixels; int lights, scenery; float grass; float meshMs; };
 const Tier kTiers[4] = {
-  {256, 1, 1024, {30, 0, 0}, .85f, .45f, 560000, 4, 7, 0, 1.6f},
+  {256, 1, 1024, {30, 0, 0}, .85f, .5f, 480000, 4, 7, 0, 1.6f},
   {512, 2, 1536, {15, 62, 0}, .9f, .5f, 1500000, 8, 12, 34, 2.2f},
   {512, 3, 2048, {13, 38, 105}, 1.f, .6f, 3400000, 16, 18, 52, 3.f},
   {1024, 3, 3072, {13, 38, 110}, 1.f, .7f, 6000000, 16, 18, 74, 4.f}};
@@ -134,7 +134,7 @@ void Renderer::render(const FrameInput& f, Vfx& vfx) {
   rc.sceneDepthTex = r.post.depthCopy(); rc.sceneColorTex = r.post.colorCopy(); vfx.drawTransparent(rc);
   // Heroes read through all of it: outlines go over the effects, stronger the more the effects changed the picture there.
   if (!r.showcase) { r.post.copyHaze(); scene(r.post.resolvedFbo()); glDepthMask(GL_FALSE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); r.hull.use(); if (r.post.colorCopy()) { bindTex(U_COLOR, GL_TEXTURE_2D, r.post.colorCopy()); bindTex(U_AUX0, GL_TEXTURE_2D, r.post.haze()); } float lit = 1.35f / k.exposure;
-    r.hull.set("uHull", std::max(1.1f, float(H) / 620.f), 0, lit, 0); glCullFace(GL_FRONT); r.actors.draw(r.hull, Actors::HULL, &stats); r.hull.set("uHull", 0, .5f, lit, 0); glCullFace(GL_BACK); glDepthFunc(GL_GREATER); r.actors.draw(r.hull, Actors::HULL, &stats); }
+    r.hull.set("uHull", std::max(1.1f, float(H) / 620.f), 0, lit, 0); glCullFace(GL_FRONT); r.actors.draw(r.hull, Actors::HULL, &stats); r.hull.set("uHull", 0, .5f, lit, 0); glCullFace(GL_BACK); glDepthFunc(GL_GREATER); r.actors.draw(r.hull, Actors::XRAY, &stats); }
   baselineState(); checkError("transparent");
 
   Post::Params pp; pp.look = &k; pp.flash = vfx.flash(); pp.hurt = f.hurt; pp.grey = f.deathGrey; pp.dread = r.air.dread(); pp.time = f.time; Vec4 s = mul(c.viewProj, v4(k.sunDir, 0));

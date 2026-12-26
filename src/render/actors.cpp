@@ -2,7 +2,8 @@
 
 namespace sg {
 using namespace gfx;
-void Actors::init(Quality) {
+void Actors::init(Quality q) {
+  outline_ = q == Q_LOW ? 28.f : 48.f;
   data_.assign(size_t(ROW * ROWS * 4), 0); glGenTextures(1, &tex_); bindTex(U_BONES, GL_TEXTURE_2D, tex_); glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, ROW, ROWS);
   for (GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, p, GL_NEAREST); for (GLenum p : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, p, GL_CLAMP_TO_EDGE);
   for (int i = 0; i < MDL_COUNT; i++) { if (!models_[i].ready()) buildStandIn(models_[i], i); models_[i].upload(); }
@@ -71,21 +72,21 @@ void Actors::update(const FrameInput& f, const Frustum& view, float reach, const
   }
   rows_ = 0;
   for (int k = 0; k < MDL_COUNT; k++) {
-    std::sort(items[k], items[k] + count[k], [](const Item& a, const Item& b) { return a.ghost != b.ghost ? !a.ghost : a.key < b.key; }); Range& g = range_[k]; g = {rows_, 0, 0};
+    std::sort(items[k], items[k] + count[k], [](const Item& a, const Item& b) { return a.ghost != b.ghost ? !a.ghost : a.key < b.key; }); Range& g = range_[k]; g = {rows_, 0, 0, false, false};
     for (int i = 0; i < count[k] && rows_ < ROWS; i++) {
       const ActorView& a = f.actors[size_t(items[k][i].actor)]; const Model& m = models_[k]; float* row = &data_[size_t(rows_ * ROW * 4)]; u32 id = a.id == ID_NONE ? 5000u + u32(a.pos.x * 4 + 400) : a.id; State& s = state(id, a.model, a.animTime); s.seen = f.time; pose(a, m, s, f.dt, row);
       float* q = row + PARAM * 4; Vec3 team = a.team == BLUE ? Vec3{.10f, .48f, 1.f} : a.team == RED ? Vec3{1.f, .13f, .022f} : a.model == MDL_TITAN ? Vec3{1.f, .45f, .1f} : Vec3{.35f, 1.f, .5f};
       float dissolve = 0; if (a.flags & AF_DEAD) dissolve = a.model < NUM_HERO_KITS ? smoothstep(1.1f, 2.7f, a.animTime) : a.model == MDL_TITAN ? smoothstep(2.f, 3.9f, a.animTime) : smoothstep(.35f, 1.15f, a.animTime);
       const float P[16] = {team.x, team.y, team.z, a.hitFlash, a.flags & AF_STUNNED ? 1.f : 0.f, a.flags & AF_BURNING ? 1.f : 0.f, a.flags & AF_PARRY ? 1.f : 0.f, dissolve, a.pos.x, a.pos.y, a.pos.z, a.flags & AF_ENEMY ? 0.f : 1.f, a.height, float(hash32(id) & 255) / 255.f, a.flags & AF_INVULNERABLE ? 1.f : 0.f, a.flags & AF_LOCAL ? .5f : a.model < NUM_HERO_KITS ? 1.f : a.model <= MDL_MINION_SIEGE ? .75f : .25f};
       std::copy(P, P + 16, q); float open = openness(a); s.fade = s.fade < 0 ? open : s.fade + (open - s.fade) * damp(16, f.dt); bool hero = a.model < NUM_HERO_KITS, big = !hero && a.model > MDL_MINION_SIEGE && a.model != MDL_TURRET;
-      float kind = !hero || (a.flags & (AF_DEAD | AF_STEALTH)) || a.id == 999 || distance(a.pos, eye) > 48 ? 0.f : a.flags & AF_LOCAL ? 1.f : a.flags & AF_ENEMY ? 3.f : 2.f;
-      const float V[8] = {s.fade, big ? 1.1f : 0.f, big ? 2.6f : .01f, kind, a.flags & AF_LOCAL ? 1.f : hero && a.id < MAX_HEROES ? seen_[a.id] : 0.f, 0, 0, 0}; std::copy(V, V + 8, q + 16); rows_++; if (items[k][i].ghost) { g.ghost++; ghosts_++; } else g.solid++;
+      float kind = !hero || (a.flags & (AF_DEAD | AF_STEALTH)) || a.id == 999 || distance(a.pos, eye) > outline_ ? 0.f : a.flags & AF_LOCAL ? 1.f : a.flags & AF_ENEMY ? 3.f : 2.f;
+      const float V[8] = {s.fade, big ? 1.1f : 0.f, big ? 2.6f : .01f, kind, a.flags & AF_LOCAL ? 1.f : hero && a.id < MAX_HEROES ? seen_[a.id] : 0.f, 0, 0, 0}; std::copy(V, V + 8, q + 16); g.hull |= kind > 0; g.xray |= kind == 1 || (kind == 3 && V[4] > .6f && distance(a.pos, eye) < 30); rows_++; if (items[k][i].ghost) { g.ghost++; ghosts_++; } else g.solid++;
     }
   }
   if (rows_) { bindTex(U_BONES, GL_TEXTURE_2D, tex_); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ROW, rows_, GL_RGBA, GL_FLOAT, data_.data()); }
 }
 void Actors::draw(Program& p, Pass pass, Renderer::Stats* st) {
-  bindTex(U_BONES, GL_TEXTURE_2D, tex_); for (int k = 0; k < (pass == HULL ? int(NUM_HERO_KITS) : int(MDL_COUNT)); k++) { const Range& r = range_[k]; int n = pass == GHOST ? r.ghost : r.solid; if (!n) continue; const Model& m = models_[k]; if (!m.vao) continue; p.seti("uBase", r.first + (pass == GHOST ? r.solid : 0)); if (pass == SOLID || pass == GHOST) p.set("uDetail", k >= MDL_TOWER_OUTER && k != MDL_TURRET && k != MDL_RELIC ? 1.f : 0.f);
+  bindTex(U_BONES, GL_TEXTURE_2D, tex_); for (int k = 0; k < (pass >= HULL ? int(NUM_HERO_KITS) : int(MDL_COUNT)); k++) { const Range& r = range_[k]; int n = pass == GHOST ? r.ghost : r.solid; if (!n || (pass == HULL && !r.hull) || (pass == XRAY && !r.xray)) continue; const Model& m = models_[k]; if (!m.vao) continue; p.seti("uBase", r.first + (pass == GHOST ? r.solid : 0)); if (pass == SOLID || pass == GHOST) p.set("uDetail", k >= MDL_TOWER_OUTER && k != MDL_TURRET && k != MDL_RELIC ? 1.f : 0.f);
     glBindVertexArray(m.vao); glDrawElementsInstanced(GL_TRIANGLES, GLsizei(m.idx.size()), GL_UNSIGNED_INT, nullptr, n); if (st) { st->drawCalls++; st->triangles += int(m.idx.size() / 3) * n; } }
 }
 
