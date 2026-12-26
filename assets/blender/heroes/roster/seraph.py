@@ -9,7 +9,7 @@ GOLD = Mat('#d7a545', .24, .95, wear=.5, wearcol='#fff3c0', var=.05, cav=.7)
 BLACK = Mat('#121015', .35, .3, wear=.5, wearcol='#5a5264', var=.05)
 CLOTH = Mat('#17131c', .75, 0, wear=.3, wearcol='#4d4258', var=.08)
 MAG = Mat('#ff2fb8', .4, 0, emis=.26, wear=0, cav=0, var=0)
-HOT = Mat('#ff9be4', .4, 0, emis=.5, wear=0, cav=0, var=0)
+HOT = Mat('#ff6ad2', .4, 0, emis=.36, wear=0, cav=0, var=0)
 VOID = Mat('#000000', 1., 0, wear=0, cav=0, var=0)
 TEAM = Mat('#8f7a96', .4, .2, team=.95, wear=.3)
 
@@ -46,7 +46,7 @@ def wingblade(L, w, i):
     """Local: X along the blade, Z across it, Y thickness. Kite of porcelain with gold spine, black core slot and glowing root."""
     P = []
     out = [(0, 0), (L * .16, w * .62), (L * .40, w * .50), (L, 0), (L * .62, -w * .30), (L * .20, -w * .52)]
-    P.append(prism(out, .020, .006, dome=.012, sharp=40).mat(PORC).tint('#cfc2ba', lambda V, u: smooth(.5, 1., V[:, 0] / L) * .5))
+    P.append(prism(out, .020, .006, dome=.012, sharp=60).mat(PORC).tint('#cfc2ba', lambda V, u: smooth(.5, 1., V[:, 0] / L) * .5))
     P.append(tube([(L * .03, 0, 0), (L * .35, 0, w * .02), (L * .985, 0, 0)], [(.022, .010), (.024, .012), (.004, .004)], 4, 6, up=(0, 0, 1), caps='pp').mat(GOLD))
     P.append(prism([(L * .17, w * .14), (L * .23, w * .40), (L * .40, w * .34), (L * .62, w * .10)], .052, .004).mat(TEAM))
     P.append(prism([(L * .20, -w * .12), (L * .24, -w * .36), (L * .46, -w * .26), (L * .56, -w * .10)], .050, .004).mat(BLACK))
@@ -68,7 +68,7 @@ def build():
         s.cone(f + [0, 0, .02], t + [0, 0, .012], .038, .006, 'foot_' + sd, 0, .03)
     cav = A([.055, 0, 1.40])
     s.ell(cav + [.02, 0, 0], (.115, .078, .098), 'chest', 0, .012, op='-')
-    b = s.mesh([PORC], 3400, .0125, sharp=60)
+    b = s.mesh([PORC], 2700, .0125, sharp=60)
     d = np.linalg.norm((b.V - cav - [.02, 0, 0]) / [.115, .078, .098], axis=1)
     b.tint('#0c0610', (d < 1.10) * (b.V[:, 0] < .10) * 1., rough=.6).tint('#ff2fb8', smooth(.92, 1.06, d) * (d < 1.10) * .7, emis=.10)
     # painted joints and gold seams that follow the anatomy
@@ -106,7 +106,7 @@ def build():
     s.ell(H + [.0815, 0, .068], (.0105, .014, .005), 'head', 0, .005)
     s.cone(J['neck'] + [0, 0, -.03], H + [-.012, 0, .06], .036, .034, 'neck', 0, .02)
     s.ell(H + [.085, .060, .185], (.060, .042, .060), 'head', 0, .006, op='-')     # the missing piece
-    hd = s.mesh([PORC], 2000, .0074, sharp=55)
+    hd = s.mesh([PORC], 1700, .0074, sharp=55)
     dm = np.linalg.norm((hd.V - H - [.085, .060, .185]) / [.060, .042, .060], axis=1)
     hd.tint('#0c0610', (dm < 1.06) * 1., rough=.6)
     hd.tint('#d7a545', lambda V, u: smooth(.010, .006, np.linalg.norm((V - H - [.083, 0, .073]) * [1, .45, 1], axis=1)) * .9, metal=.7)
@@ -132,7 +132,7 @@ def build():
     # broken halo behind the head
     hp = r.pos[r.idx('halo')]
     R = .245
-    G = [ring(R, (.014, .009), 26, 4, arc=(58, 322), sect=5, axis='x').mat(GOLD), ring(R - .030, .0045, 24, 4, arc=(66, 312), axis='x').mat(MAG)]
+    G = [ring(R, (.014, .009), 22, 4, arc=(58, 322), sect=5, axis='x').mat(GOLD), ring(R - .030, .0045, 20, 3, arc=(66, 312), axis='x').mat(MAG)]
     for i in range(11):
         t = 74 + i * 23.5
         L = .085 if i % 2 == 0 else .045
@@ -150,7 +150,7 @@ def build():
     for sg, sd in ((1, 'l'),):
         U = J['upperarm_l']
         for i in range(3):
-            q = limb_plate(U + [0, -.010 + i * .020, .060 - i * .012], U + [0, .075 + i * .012, -.045 - i * .040], .050 + .006 * i, .058 + .004 * i, 170, (0, .5, 1), thick=.010, nu=7, nv=4, point=.045, ridge=.12)
+            q = limb_plate(U + [0, -.010 + i * .020, .060 - i * .012], U + [0, .075 + i * .012, -.045 - i * .040], .062 + .006 * i, .070 + .005 * i, 185, (0, .5, 1), thick=.010, nu=7, nv=4, point=.045, ridge=.12)
             m.add(q.mat(PORC if i % 2 == 0 else GOLD).tint('#d7a545', lambda V, u: smooth(.82, .96, u[:, 1]), metal=.9, rough=.25).bone('pauld_l'), both=True, tag='armour')
         e_, w = J['forearm_l'], J['hand_l']
         m.add(limb_plate(e_ + (w - e_) * .12, w - (w - e_) * .02, .046, .032, 210, (0, 1, .3), thick=.010, nu=6, nv=5, point=.03, ridge=.14).mat(PORC).grad('#d7a545', e_ + (w - e_) * .75, w, 1., metal=.9, rough=.25).bone('forearm_l'), both=True, tag='armour')
@@ -166,6 +166,12 @@ def build():
         m.add(hull([(0, -.022, .012), (0, .022, .012), (0, 0, -.034), (-.030, 0, .012), (-.012, 0, .030)], .003).move(-.092 + .024 * abs(i - 1.5) / 3 + (.030 if i > 3 else 0), 0, z).mat(GOLD).bone('chest' if i < 4 else 'spine'), tag='back')
     for sg in (1, -1):
         m.add(prism([(0, .0), (.075, .055), (.105, .150), (.060, .115), (.015, .060)], .012, .003).rot(yaw=90 * 1).scale(1, sg, 1).move(-.108, sg * .0, 1.400).mat(TEAM).bone('chest'), tag='back')
+    for sg in (1, -1):      # scapula plates with gold edges, and a lit seam down the back
+        rows = [[(-.060, sg * .040, 1.560), (-.075, sg * .100, 1.565), (-.035, sg * .150, 1.560)], [(-.108, sg * .036, 1.480), (-.112, sg * .090, 1.480), (-.060, sg * .150, 1.475)], [(-.112, sg * .030, 1.390), (-.106, sg * .066, 1.385), (-.080, sg * .105, 1.400)], [(-.098, sg * .026, 1.300), (-.094, sg * .038, 1.290), (-.086, sg * .052, 1.300)]]
+        pl = sheet([q_[::-sg] for q_ in rows], 6, 7, .012, rim='pinch', trim=(.12, 0))
+        pl.V[:, 0] -= .010
+        m.add(pl.mat(PORC).border('#d7a545', .12, 0, metal=.9, rough=.25).bone('chest'), tag='back')
+    m.add(tube([(-.098, 0, 1.585), (-.118, 0, 1.48), (-.112, 0, 1.36), (-.070, 0, 1.22)], [(.005, .004), (.008, .005), (.008, .005), (.004, .003)], 5, 9, caps='pp').mat(MAG).skin(r, ['chest', 'spine']), tag='back')
     # hips: gold girdle, long split cloth
     m.add(skirt([(1.085, 0, .080, .108), (1.045, 0, .096, .124), (1.005, 0, .098, .128)], 20, 4, gap=0, folds=0, thick=.012, hem=lambda t: -.05 * np.abs(np.cos(t * math.pi * 2)) ** 3).mat(GOLD).bone('hips'), tag='cloth')
     m.add(hull([(.0, 0, .035), (0, .026, 0), (0, -.026, 0), (0, 0, -.045), (.016, 0, 0)], .003).move(.108, 0, 1.03).mat(MAG).bone('hips'), tag='cloth')

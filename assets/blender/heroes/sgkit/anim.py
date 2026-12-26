@@ -165,8 +165,9 @@ def gait(rig, stance, T=None, reach=1.25, duty=.3, lean=14, bounce=.05, sway=.03
 
 
 # ---------------------------------------------------------------- shared library
-def library(rig, S, idle=None, idle_T=2.6, breathe=1., death='back'):
-    """Sensible clips built from a hero's stance S. Heroes override most of them."""
+def library(rig, S, idle=None, idle_T=2.6, breathe=1., death='back', lay=((0, .75, .65), (1, 0, .1))):
+    """Sensible clips built from a hero's stance S. Heroes override most of them.
+    lay: (direction, up) of held weapons once the hero is flat on their back, in chest space (up = the sky is +X)."""
     L = {}
 
     def breath(u):
@@ -203,7 +204,7 @@ def library(rig, S, idle=None, idle_T=2.6, breathe=1., death='back'):
     arms_out = dict(R=(-.1, .75, .25), L=(-.1, .8, .3), Lw=0)
     if death == 'back':
         L['death'] = Clip(1.2, [(0, 'S'), (.1, dict(hips=(-.08, 0, -.12), hr=(6, -12, 4), sp=(10, -20, 6), hd=(0, -26, 0), cr=14, cl=14, **arms_out)),
-                                (.34, dict(hips=(-.35, .02, -.42), hr=(10, -42, 4), sp=(6, -8, 4), hd=(0, -20, 0), fr=(.12, .1, 0, -8, 14), fl=(.05, .1, 0, 0, 14))),
+                                (.34, dict(Rd=lay[0], Ru=lay[1], Ld=lay[0], Lu=lay[1], hips=(-.35, .02, -.42), hr=(10, -42, 4), sp=(6, -8, 4), hd=(0, -20, 0), fr=(.12, .1, 0, -8, 14), fl=(.05, .1, 0, 0, 14))),
                                 (.62, dict(hips=(-.62, .03, -.86), hr=(12, -84, 2), sp=(4, 4, 2), hd=(8, -64, 10), fr=(.3, .16, .02, -30, 25), fl=(-.02, .16, .0, 0, 30), R=(.0, .8, .05), L=(.1, .85, .1))),
                                 (.74, dict(hips=(-.62, .03, -.82), hd=(8, -78, 14), fl=(-.02, .2, .02, 0, 30), R=(0, .8, .16), L=(.1, .85, .2))),
                                 (.92, dict(hips=(-.63, .03, -.86), hd=(14, -72, 18), R=(-.1, .85, -.02), L=(0, .9, 0))), (1.2, {})], settle=True, wind=None)

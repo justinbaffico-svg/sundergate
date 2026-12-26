@@ -1,7 +1,7 @@
 """VOLTA REYES, the Stormheart. Primary shape: a dancer's S-curve inside three tilted tesla rings. Secondary:
 lightning hair thrown up and back, oversized coil gauntlets. Tertiary: undercut, copper conductors down the spine."""
 from sgkit.gear import *
-from sgkit.rig import Rig
+from sgkit.rig import Rig, mslerp
 from sgkit.anim import Clip, gait, library, pose
 
 TEAL = Mat('#0c6f78', .48, 0, wear=.4, wearcol='#4fd0d2', var=.08)
@@ -37,13 +37,13 @@ def rig():
 
 def tesla(R, n=3):
     """Copper ring in the XY plane with n coil nodes; symmetric so it can loop every 1/n turn."""
-    P = [ring(R, (.013, .021), 36, 4, sect=6).mat(COPPER), ring(R + .013, .0065, 36, 3).mat(BOLT)]
+    P = [ring(R, (.013, .021), 30, 4, sect=6).mat(COPPER), ring(R + .013, .0065, 30, 3).mat(BOLT)]
     for i in range(n):
         a = i * TAU / n
         c = A([math.cos(a), math.sin(a), 0]) * R
         t = A([-math.sin(a), math.cos(a), 0])
         pr = [(0, -.075), (.022, -.075), (.026, -.055), (.040, -.044), (.026, -.032), (.044, -.018), (.028, 0), (.044, .018), (.026, .032), (.040, .044), (.026, .055), (.022, .075), (0, .075)]
-        q = lathe(pr, 8, sharp=100).mat(COPPER).tint('#15181c', lambda V, u: (np.hypot(V[:, 0], V[:, 1]) < .030) * .9, metal=.2)
+        q = lathe(pr, 7, sharp=100).mat(COPPER).tint('#15181c', lambda V, u: (np.hypot(V[:, 0], V[:, 1]) < .030) * .9, metal=.2)
         P.append(q.place(c, norm(c), t))
         P.append(ball(.026, 7, 5).move(*(c * (1 + .052 / R))).mat(WHITE))
     return P
@@ -56,7 +56,7 @@ def build():
     H = J['head']
     s = Sculpt(.028)
     body(r, s, 0, limb=.90, torso=.92, waist=.72, bust=.72, hips=1.10, shoulder=.94, m_leg=0)
-    b = s.mesh([DEEP], 2600, .0125)
+    b = s.mesh([DEEP], 2200, .0125)
     n = vnormals(b.V, b.F)
     skin = lambda V: np.clip(smooth(1.365, 1.38, V[:, 2]) * (np.abs(V[:, 1]) < .085) + smooth(.195, .205, np.abs(V[:, 1])) * (V[:, 2] > .9) * (V[:, 2] < 1.34) * (np.abs(V[:, 1]) < .36), 0, 1)
     b.tint('#0c6f78', lambda V, u: (V[:, 2] < .93) * (np.abs(n[:, 1]) > .62) * .95)      # side panels lengthen the legs
@@ -128,7 +128,7 @@ def build():
             rowc += [2, 1, 1, 2]
         pr.append((.046, L))
         rowc.append(0)
-        q = lathe(pr, 14, sharp=100).mat(BLACK)
+        q = lathe(pr, 12, sharp=100).mat(BLACK)
         rw = np.array([int(np.argmin([abs(zz - a_[1]) + abs(math.hypot(x, y) - a_[0]) for a_ in pr])) for x, y, zz in q.V])
         rc = np.array(rowc)[rw]
         q.tint('#c8713a', (rc == 1) * 1., metal=.95, rough=.28, wear=.6).tint('#5ac8ff', (rc == 2) * 1., emis=.22)
@@ -158,7 +158,7 @@ def build():
     # boots with copper heels and shin conductors
     k, f = J['shin_l'], J['foot_l']
     m.add(lathe([(.046, .0), (.058, .005), (.052, .05), (.050, .09)], 12).place(k + [-.004, 0, -.07], (1, 0, 0), norm(f - k)).mat(COPPER).bone('shin_l'), both=True, tag='boots')
-    m.add(limb_plate(k + [.0, 0, .055], k + (f - k) * .40, .058, .050, 120, (1, 0, 0), thick=.012, nu=5, nv=5, point=.05, ridge=.12).mat(TEAL).bone('shin_l'), both=True, tag='boots')
+    m.add(limb_plate(k + [.0, 0, .055], k + (f - k) * .40, .068, .058, 130, (1, 0, 0), thick=.012, nu=5, nv=5, point=.05, ridge=.12).mat(TEAL).bone('shin_l'), both=True, tag='boots')
     m.add(tube([k + [.058, 0, .02], k + [.052, 0, -.10], k + [.030, 0, -.24]], (.006, .004), 4, 4, caps='pp').mat(BOLT).bone('shin_l'), both=True, tag='boots')
     m.add(tube([f + [-.030, 0, .02], f + [-.052, 0, -.03], f + [-.058, 0, -.082]], [.020, .013, .009], 6, 4, caps='of').mat(COPPER).bone('foot_l'), both=True, tag='boots')
     m.add(tube([J['toe_l'] + [-.01, 0, .010], J['tiptoe_l'] + [-.02, 0, .008], J['tiptoe_l'] + [.028, 0, .008]], [(.034, .024), (.028, .020), (.006, .006)], 8, 4, caps='op').mat(COPPER).bone('toe_l'), both=True, tag='boots')
@@ -192,9 +192,17 @@ def clips(r):
             s = (1, -1, 1)[i]
             ang = s * 120 * u * turns * (1 if clip.loop else 1)
             k = 1 - a1
-            out['ring%d' % i] = ((0, 0, a1 * [.0, .0, .0][i] + a2 * [.10, .75, -.30][i] + .012 * math.sin(2 * math.pi * u + i)), eul(0, pt * k, rl * k) @ eul(ang + a1 * s * 90, 0, 0))
+            v = A([0, 0, r.pos[r.idx('ring%d' % i)][2] - r.pos[r.idx('hips')][2] + a2 * [.10, .75, -.30][i] + .012 * math.sin(2 * math.pi * u + i)])
+            lv = .85
+            if clip is L['death']:          # the field fails and the rings clatter flat
+                f = float(smooth(.18 + .06 * i, .50 + .06 * i, u))
+                v = v * (1 - f) + A([-.10 * i, .06 * (i - 1), -.02 + .035 * i]) * f
+                k, lv, ang = 1 - f, .85 + .15 * f, ang + 60 * f
+            Rl = mslerp(np.eye(3), eul(*p['hr']), lv).T      # gyroscopic: level whatever the hips do
+            out['ring%d' % i] = (eul(*p['hr']).T @ v - A([0, 0, r.pos[r.idx('ring%d' % i)][2] - r.pos[r.idx('hips')][2]]), Rl @ eul(0, pt * k, rl * k) @ eul(ang + a1 * s * 90, 0, 0))
         return out
     r.extra = spin
+    L = {}
     L = library(r, S, idle_T=2.4, breathe=1., idle=lambda u, s, c: dict(hips=(0, .030 * s, .010 * math.cos(12.566 * u)), hr=(5 * s, 0, 4 * s), sp=(-6 * s, 0, -6 * s), R=(.05 * s, .04 * c, .07 * s), L=(.04 * c, -.03 * s, .09 * c), hd=(0, 0, 3 * s)))
 
     def arms(u, c, s, b):

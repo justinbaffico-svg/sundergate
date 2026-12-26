@@ -50,13 +50,13 @@ def _p(n):
 
 def anchor():
     """Grip at the origin on the shank; crown and flukes at +X, ring at -X. Arms spread along Z."""
-    P = [tube([(-.15, 0, 0), (-.05, 0, 0), (.5, 0, 0), (1.08, 0, 0)], [(.034, .034), (.030, .030), (.040, .040), (.062, .060)], 6, 8, sect=3, caps='fr', sharp=50).mat(IRON)]
+    P = [tube([(-.15, 0, 0), (-.05, 0, 0), (.5, 0, 0), (1.08, 0, 0)], [(.034, .034), (.030, .030), (.040, .040), (.062, .060)], 6, 6, sect=3, caps='fr', sharp=75).mat(IRON)]
     # arms: a heavy crescent with palms
     a = np.radians(np.linspace(-74, 74, 15))
     R = .52
     path = np.stack([1.13 - R + np.cos(a) * R, 0 * a, np.sin(a) * R * 1.02], 1)
     w = np.linspace(-1, 1, 15)
-    P.append(tube(path, np.stack([.048 * (1 - .45 * w ** 2), .080 * (1 - .60 * np.abs(w) ** 1.5)], 1), 6, 15, up=(1, 0, 0), sect=3, caps='pp', sharp=50).mat(IRON))
+    P.append(tube(path, np.stack([.048 * (1 - .45 * w ** 2), .080 * (1 - .60 * np.abs(w) ** 1.5)], 1), 6, 15, up=(1, 0, 0), sect=3, caps='pp', sharp=75).mat(IRON))
     for sg in (1, -1):
         t = math.radians(70)
         c = A([1.13 - R + math.cos(t) * R, 0, sg * math.sin(t) * R])
@@ -100,7 +100,7 @@ def build():
             s.cone(J['toe_l'] + [-.02, 0, .035], J['tiptoe_l'] + [0, 0, .025], .064, .045, 'toe_l', 2)
         else:
             s.cone(k, k + (f - k) * .30, .080, .062, 'shin_r', 1)
-    b = s.mesh([BONE, NAVY2, LEATHER], 1500, .017)
+    b = s.mesh([BONE, NAVY2, LEATHER], 1150, .017)
     m.add(b, tag='body')
     k, f = J['shin_r'], J['foot_r']      # turned peg leg
     d = norm(f - k)
@@ -116,7 +116,7 @@ def build():
         for sg in (1, -1):
             a = np.radians(np.linspace(168, 26 + i * 3, 7))
             p = np.stack([-.03 + np.cos(a) * rx * -1 * -1, sg * np.sin(a) * ry, z - .055 * (1 + np.cos(a)) / 2], 1)
-            m.add(tube(p, [.016, .017, .016, .012], 5, 8, caps='or').mat(BONE).bone('chest'), tag='ribs')
+            m.add(tube(p, [.016, .017, .016, .012], 4, 6, caps='of').mat(BONE).bone('chest'), tag='ribs')
     m.add(tube([(.105, 0, 1.75), (.125, 0, 1.68), (.122, 0, 1.60)], [(.030, .014), (.024, .012), (.010, .008)], 6, 4, up=(1, 0, 0)).mat(BONE).bone('chest'), tag='ribs')
     m.add(lathe([(0, -.135), (.055, -.13), (.060, -.105), (.048, -.10), (0, -.10)], 8).move(.02, 0, 1.55).mat(GOLD).bone('chest'), tag='ribs')
     m.add(lathe([(0, .115), (.050, .10), (.058, .08), (.030, .115), (.012, .14), (0, .15)], 8).move(.02, 0, 1.55).mat(GOLD).bone('chest'), tag='ribs')
@@ -137,7 +137,7 @@ def build():
         s.box(H + [.137, (i - 2) * .017, .055], (.018, .0016, .020), .001, 'head', 0, .004, op='-')
     s.both('cone', H + [-.0, .074, .085], H + [.030, .066, .022], .018, .018, bone='head', mat=0, k=.012)
     s.both('cone', H + [.030, .066, .022], H + [.108, .020, -.004], .018, .021, bone='head', mat=0, k=.012)
-    sk = s.mesh([BONE], 1500, .0085, sharp=60)
+    sk = s.mesh([BONE], 1250, .0085, sharp=60)
     sk.tint('#3a4a3c', lambda V, u: smooth(.25, .6, noise(V, 22, 4, 2)) * .5)
     m.add(sk, tag='skull')
     m.add(ball(.020, 7, 5).move(*(H + [.082, .040, .142])).mat(CORE).bone('head'), both=True, tag='skull')
@@ -179,7 +179,7 @@ def build():
         s.path([u, u + (e_ - u) * .5, e_], [.115, .098, .080], 'upperarm_' + sd, 0)
         s.path([e_, e_ + (h - e_) * .4, e_ + (h - e_) * .62], [.080, .085, .080], 'forearm_' + sd, 0)
     s.ell((.13, 0, 1.55), (.17, .125, .30), 'chest', 0, .03, op='-')
-    ct = s.mesh([NAVY], 2300, .0175)
+    ct = s.mesh([NAVY], 1750, .0175)
     ct.tint('#0b1a17', lambda V, u: smooth(1.12, .98, np.linalg.norm((V - [.13, 0, 1.55]) / [.17, .125, .30], axis=1)) * .9)
     ct.tint('#1f6b52', lambda V, u: smooth(1.12, .98, np.linalg.norm((V - [.10, 0, 1.52]) / [.17, .13, .22], axis=1)) * .5, emis=.03)
     m.add(ct, tag='coat')
@@ -209,13 +209,13 @@ def build():
     p = resample([(-.14, -.20, 1.80), (.05, -.20, 1.79), (.150, -.10, 1.50), (.150, .08, 1.33), (.03, .20, 1.24), (-.16, .18, 1.28), (-.27, .02, 1.50), (-.21, -.14, 1.72)], 40)
     m.add(links(p, .036, .0125, 22).mat(IRON).mottle('#7a4a2c', 9, .1, .5, .6).skin(r, ['chest', 'spine']), tag='chain')
     # ship's wheel on the back
-    W = [ring(.315, (.026, .024), 24, 4, axis='x', sect=5).mat(WOOD), ring(.315, (.031, .010), 24, 4, axis='x', sect=6).mat(GOLD), lathe([(0, -.05), (.060, -.05), (.080, -.03), (.080, .03), (0, .03)], 10, axis='x').mat(WOOD), lathe([(.046, -.065), (.048, -.045), (.040, -.045)], 10, axis='x').mat(GOLD)]
+    W = [ring(.315, (.026, .024), 20, 4, axis='x', sect=5).mat(WOOD), ring(.315, (.031, .010), 20, 4, axis='x', sect=6).mat(GOLD), lathe([(0, -.05), (.060, -.05), (.080, -.03), (.080, .03), (0, .03)], 10, axis='x').mat(WOOD), lathe([(.046, -.065), (.048, -.045), (.040, -.045)], 10, axis='x').mat(GOLD)]
     W.append(ball((.022, .036, .036), 8, 5).move(-.055, 0, 0).mat(GHOST))
     for i in range(8):
         if i == 6:
             continue                     # one spoke lost at sea
         t = i * 45.
-        sp = tube([(0, 0, .06), (0, 0, .15), (0, 0, .22), (0, 0, .30), (0, 0, .36), (0, 0, .42), (0, 0, .475)], [.017, .024, .015, .020, .015, .026, .014], 6, 7, caps='or').mat(WOOD)
+        sp = tube([(0, 0, .06), (0, 0, .15), (0, 0, .22), (0, 0, .30), (0, 0, .36), (0, 0, .42), (0, 0, .475)], [.017, .024, .015, .020, .015, .026, .014], 5, 7, caps='of').mat(WOOD)
         W.append(sp.rot(roll=t))
     W.append(barnacles([(-.03, .22, .23), (-.035, .26, .18), (-.03, .18, .27), (-.03, -.05, -.32), (-.03, .0, -.33)], [(-1, .1, .1)] * 5, [1., .8, .7, .9, .7]))
     for q in W:
@@ -229,10 +229,10 @@ def build():
         U = J['upperarm_' + sd]
         T = lambda q: q.rot(roll=-sg * 20).move(*(U + [-.01, sg * .015, .085])).bone('pauld_' + sd)
         m.add(T(lathe([(.150, -.018), (.156, 0), (.120, .030), (.055, .046), (0, .050)], 14).scale(1, 1.05, 1).mat(GOLD)), tag='epaulettes')
-        for i in range(11):
-            t = math.radians(-100 + i * 20) if sg > 0 else math.radians(80 + i * 20)
+        for i in range(9):
+            t = math.radians(-100 + i * 25) if sg > 0 else math.radians(80 + i * 25)
             x, y = math.cos(t) * .145, math.sin(t) * .152
-            m.add(T(tube([(x, y, -.005), (x * 1.10, y * 1.10, -.05), (x * 1.08, y * 1.08, -.115)], [.014, .016, .012], 5, 4, caps='or').mat(GOLD).grad('#5a4a26', (0, 0, -.02), (0, 0, -.12), .5)), tag='epaulettes')
+            m.add(T(tube([(x, y, -.005), (x * 1.10, y * 1.10, -.05), (x * 1.08, y * 1.08, -.115)], [.016, .019, .013], 4, 3, caps='of').mat(GOLD).grad('#5a4a26', (0, 0, -.02), (0, 0, -.12), .5)), tag='epaulettes')
     U = J['upperarm_l']
     pts = [(.05, .03, .135), (-.03, .07, .13), (.0, -.03, .14), (-.08, .01, .125), (.02, .10, .10), (.085, .055, .10), (-.06, -.06, .125)]
     m.add(barnacles([U + p_ for p_ in pts], [norm([p_[0], p_[1], .12]) for p_ in pts], [1.5, 1.1, 1.2, .9, .9, .8, .8], 'pauld_l'), tag='epaulettes')

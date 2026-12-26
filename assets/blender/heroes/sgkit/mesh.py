@@ -272,6 +272,10 @@ class Part:
         q.bones = [swap_side(b) for b in q.bones]
         return q
 
+    def facing(self, d):
+        """Orient a flat, open piece towards d."""
+        return self.flip() if fnormals(self.V, self.F).sum(0) @ A(d, float) < 0 else self
+
     def flip(self):
         self.F = [f[::-1] for f in self.F]
         return self
@@ -467,7 +471,7 @@ def tube(path, r, seg=10, n=None, up=None, caps='rr', sect=None, twist=0., sharp
         sharp = sharp or max(66, 360 / seg + 14)
     else:
         O = A(sect, float)
-        sharp = sharp or 42
+        sharp = sharp or 62
         seg = len(O)
     rows, vv = [], np.linspace(0, 1, n)
     for k in range(n):
@@ -515,7 +519,7 @@ def tube(path, r, seg=10, n=None, up=None, caps='rr', sect=None, twist=0., sharp
     return Part(V, F, UV, sharp)
 
 
-def lathe(profile, seg=20, n=None, axis='z', arc=(0, 360), sq=2., linear=True, sharp=50):
+def lathe(profile, seg=20, n=None, axis='z', arc=(0, 360), sq=2., linear=True, sharp=72):
     """Revolve [(radius, height)...] about an axis. sq > 2 squares the ring off."""
     pr = A(profile, float)
     if n:
@@ -572,7 +576,7 @@ def ring(R, r, seg=24, rseg=8, arc=(0, 360), sect=None, axis='z'):
     cb, sb = np.cos(b), np.sin(b)
     cb, sb = np.sign(cb) * np.abs(cb) ** e, np.sign(sb) * np.abs(sb) ** e
     P = np.stack([np.stack([np.cos(t) * (R + rr * cb), np.sin(t) * (R + rr * cb), rz * sb], 1) for t in a])
-    p = grid(P, closed_u=True, closed_v=full, sharp=max(42, 360 / rseg + 12) if rseg != 4 else 60).flip()
+    p = grid(P, closed_u=True, closed_v=full, sharp=max(42, 360 / rseg + 12) if rseg != 4 else 100).flip()
     if not full:
         p.F.append(tuple(range(rseg)))
         p.F.append(tuple((seg - 1) * rseg + i for i in range(rseg))[::-1])
@@ -667,7 +671,7 @@ def triangulate_ngons(p):
     return p
 
 
-def sheet(rows, nu, nv, thick=.012, linear_v=False, rim=True, closed=False, fold=None, sharp=60, drop=None, trim=None):
+def sheet(rows, nu, nv, thick=.012, linear_v=False, rim=True, closed=False, fold=None, sharp=78, drop=None, trim=None):
     """Loft control curves (each (k, 3), left to right as seen from outside, bottom rows last) into a
     thick panel. fold(u, v) -> offset along the normal. drop(u, v) True removes a face (tatters)."""
     cur = np.stack([resample(A(r, float), nu, closed=closed) for r in rows])
@@ -835,7 +839,7 @@ class Model:
         t = {}
         for p in self.parts:
             a = t.setdefault(p.tag or '-', [0, 0])
-            a[0] += p.tris
+            a[0] += getattr(p, 'ntri', p.tris)
             a[1] += getattr(p, 'nout', 0)
         return ', '.join('%s %d/%d' % (k, *v) for k, v in sorted(t.items(), key=lambda k: -k[1][1]))
 
@@ -854,6 +858,7 @@ class Model:
         u = (np.arange(ao_rays) + .5) / ao_rays
         ph = np.arange(ao_rays) * 2.399963
         hemi = np.stack([np.sqrt(u) * np.cos(ph), np.sqrt(u) * np.sin(ph), np.sqrt(1 - u)], 1)
+        self.notes = []
         out = dict(pos=[], nrm=[], col=[], ao=[], rm=[], et=[], ji=[], jw=[], idx=[])
         off = 0
         for p in self.parts:
@@ -915,6 +920,7 @@ class Model:
             C = C * (1 - p.cav * smooth(.04, .4, -cur))[:, None]
             # ambient occlusion
             P, ao = p.V[vi], np.zeros(len(vi))
+            buried = np.zeros(len(vi), bool)
             jit = rs.uniform(0, TAU, len(vi))
             for i in range(len(vi)):
                 n = N[i]
@@ -924,13 +930,29 @@ class Model:
                 x, y = x * c + y * s, y * c - x * s
                 D = hemi[:, :1] * x + hemi[:, 1:2] * y + hemi[:, 2:] * n
                 org = Vector(P[i] + n * .004)
-                h = 0.
+                h, far = 0., 0.
                 for r in D:
                     hit = bvh.ray_cast(org, Vector(r), ao_dist)[3]
                     if hit is not None:
                         h += (1 - hit / ao_dist) ** .5
+                        far = max(far, hit)
+                    else:
+                        far = 9.
+                buried[i] = far < .034 * H
                 ao[i] = 1 - h / ao_rays
             ao = np.clip(ao, 0, 1) ** 1.15
+            # drop triangles sealed inside other geometry: nothing ever sees them
+            tri = inv.reshape(-1, 3)
+            edge = np.max([np.linalg.norm(P[tri[:, k]] - P[tri[:, k - 1]], axis=1) for k in range(3)], 0)
+            tri = tri[~(buried[tri].all(1) & (edge < .055 * H))]
+            used = np.unique(tri)
+            remap = np.full(len(vi), -1)
+            remap[used] = np.arange(len(used))
+            inv, vi, N, P, ao = remap[tri].ravel(), vi[used], N[used], P[used], ao[used]
+            p.ntri = len(tri)
+            vol = np.einsum('ij,ij->', fnormals(p.V, p.F), np.array([p.V[list(f)].mean(0) for f in p.F]) - p.V.mean(0))
+            if vol < 0 or p.ntri < .55 * p.tris:
+                self.notes.append('%s%s: %d of %d tris buried%s' % (p.tag, p.bones[:2], p.tris - p.ntri, p.tris, ', INSIDE OUT?' if vol < 0 else ''))
             e = p.E[vi]
             C = C[vi]
             C = C * (1 - (.42 * (1 - ao) * (e < .05)))[:, None]

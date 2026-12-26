@@ -57,7 +57,7 @@ def build():
             m.add(ringrivets((0, 0, z), rr * .92 + .022, rr * 1.06 + .022, 18, .015).mat(BRASS).bone('chest'), tag='boiler')
     # furnace door: ring, bars, fire behind
     c = A([.47, 0, 1.47])
-    fire = lathe([(0, 0), (.21, 0)], 14, axis='x').move(*(c - [.005, 0, 0]))
+    fire = lathe([(0, 0), (.21, 0)], 14, axis='x').facing((1, 0, 0)).move(*(c - [.005, 0, 0]))
     fire.mat(EMBER).tint('#ffd24a', lambda V, u: smooth(.22, .03, np.linalg.norm(V[:, 1:] - c[1:], axis=1)), emis=.6)
     m.add(fire.bone('chest'), tag='furnace')
     m.add(lathe([(.19, -.06), (.19, .035), (.21, .055), (.26, .055), (.285, .03), (.285, -.10)], 18, axis='x').move(*c).mat(STEEL).bone('chest'), tag='furnace')

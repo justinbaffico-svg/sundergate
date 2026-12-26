@@ -62,7 +62,7 @@ def ram(r):
     s.both('ell', (1.12, .165, .055), (.055, .05, .04), bone='ram', mat=0, k=.02, op='-')
     s.both('ell', (1.36, .06, -.13), (.05, .03, .03), bone='ram', mat=0, k=.02, op='-')
     s.box((1.28, 0, -.215), (.13, .1, .022), .01, 'ram', 0, .02, op='-')
-    P.append(s.mesh([IRON], 640, .017, sharp=34))
+    P.append(s.mesh([IRON], 640, .017, sharp=50))
     for sg in (1, -1):
         P.append(ball((.035, .025, .022), 8, 5).move(1.115, sg * .142, .055).mat(HOT).bone('ram'))
         a = np.linspace(-.5, 5.0, 17)
@@ -103,7 +103,7 @@ def build():
     lava.tint('#ff8a1c', lambda V, u: smooth(.55, .15, np.linalg.norm(V - [.4, 0, 1.55], axis=1)), emis=.4)
     m.add(lava, tag='lava')
     keep = lambda V: (V[:, 2] > .05) & ~((V[:, 1] < -.9) & (V[:, 2] < 1.3) & (V[:, 0] > -.3))
-    slabs = crack_plates(body, 72, .10, .0, .018, 5, density=lambda V: 1 + .7 * smooth(1.1, .3, V[:, 2]) + .4 * smooth(.2, .5, V[:, 0]), keep=keep, maxpts=8, top=.88)
+    slabs = crack_plates(body, 68, .10, .0, .018, 5, density=lambda V: 1 + .7 * smooth(1.1, .3, V[:, 2]) + .4 * smooth(.2, .5, V[:, 0]), keep=keep, maxpts=8, top=.88)
     rs = np.random.RandomState(3)
     for i, p in enumerate(slabs):
         p.V[:, 2] = np.maximum(p.V[:, 2], .0)
@@ -120,7 +120,7 @@ def build():
         d = norm([-.62 - .5 * (1.95 - z), y * 1.1, 1.0])
         p0 = A([x, y, z]) - d * .22
         o = [(a * rs.uniform(.92, 1.08), b * rs.uniform(.92, 1.08)) for a, b in hexa]
-        q = tube([p0, p0 + d * (L * .62), p0 + d * (L + .16), p0 + d * (L + .19)], [w * 1.04, w, w * .96, w * .8], n=4, sect=o, caps='of', sharp=20, linear=True)
+        q = tube([p0, p0 + d * (L * .62), p0 + d * (L + .16), p0 + d * (L + .19)], [w * 1.04, w, w * .96, w * .8], n=4, sect=o, caps='of', sharp=62, linear=True)
         # sheared tops read as snapped rock
         q.V += np.outer(smooth(L * .8, L + .1, (q.V - p0) @ d) * ((q.V - p0) @ norm([.5, rs.uniform(-.6, .6), 0])), d) * .5
         q.mat(BASALT2 if i % 3 else BASALT).grad('#9a8c7a', p0 + d * L * .5, p0 + d * (L + .2), .45).tint('#ff5a0c', smooth(.30, .17, (q.V - p0) @ d) * .9, emis=.10)
@@ -179,7 +179,7 @@ def build():
     s.box(H + [.15, 0, .0], (.11, .12, .09), .04, 'head', 0, .04)
     s.box(H + [.27, 0, .135], (.09, .13, .026), .01, 'head', 0, .012, op='-')
     s.box(H + [.28, 0, .03], (.06, .016, .09), .008, 'head', 0, .012, op='-')
-    helm = s.mesh([IRON], 760, .013, sharp=35)
+    helm = s.mesh([IRON], 760, .013, sharp=50)
     m.add(helm, tag='head')
     m.add(ball((.12, .125, .1), 10, 6).move(*(H + [.115, 0, .11])).mat(HOT).tint('#ff5a0c', .3).bone('head'), tag='head')
     m.add(tube([H + [-.1, 0, .16], H + [.02, 0, .335], H + [.17, 0, .315], H + [.27, 0, .19]], [(.02, .015), (.03, .03), (.03, .03), (.018, .012)], 6, 8, sect=4).mat(RUST).bone('head'), tag='head')

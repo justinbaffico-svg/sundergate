@@ -106,7 +106,7 @@ def material(sil):
     L.new(math_('SUBTRACT', s0.outputs[1], 1.), b.inputs['Metallic'])
     L.new(c.outputs[0], b.inputs['Emission Color'])
     L.new(math_('MULTIPLY', s1.outputs[0], 8.), b.inputs['Emission Strength'])
-    m.use_backface_culling = False
+    m.use_backface_culling = True       # the game culls, so inside-out parts must show up here
     return m
 
 
@@ -248,9 +248,9 @@ def main():
     ids = [i for i in ids if os.path.exists(os.path.join(RT, 'hero_%s.glb' % i))]
     az, el = VIEWS[opt.get('view', 'front')]
     if mode in ('lineup', 'silhouette'):
-        w, h, mpp = 330, 420, 3.5 / 420
+        w, h, mpp = 430, 420, 3.5 / 420
     else:
-        w, h, mpp = 180, 190, 2.0 / 150         # Nyx (1.8 m) is about 135 px
+        w, h, mpp = 250, 210, 2.0 / 150         # a 2 m hero stands 150 px tall
     ims = []
     for hid in ids:
         setup(w, h, sil)

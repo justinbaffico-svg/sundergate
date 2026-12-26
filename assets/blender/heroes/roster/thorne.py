@@ -97,7 +97,7 @@ def build():
     # hollow for the sap heart
     s.ell((.12, 0, 1.50), (.11, .072, .125), 'chest', 0, .02, op='-')
     axis = lambda P: noise(P * [1, 1, .16], 26, 11, 2)      # vertical grain
-    b = s.mesh([BARK], 3200, .017, disp=lambda P: .010 * axis(P) + .004 * noise(P, 20, 3))
+    b = s.mesh([BARK], 2800, .017, disp=lambda P: .010 * axis(P) + .004 * noise(P, 20, 3))
     g = noise(b.V * [1, 1, .16], 26, 11, 2)
     b.tint('#22180f', smooth(.05, .5, g) * .75).tint('#8c6f49', smooth(.1, .55, -g) * .45)
     b.tint('#4d6b26', lambda V, u: np.clip(smooth(.1, .8, vnormals(V, b.F)[:, 2]) * smooth(1.3, 1.75, V[:, 2]) + smooth(.2, .6, noise(V, 5, 8)) * .7 * (V[:, 2] < .8), 0, .85), rough=.95)
@@ -181,7 +181,7 @@ def build():
             y = t * w * .92
             x = -.385 + .22 * t * t + max(0, z - 1.50) * .50 - .012 * (j % 2)
             tone = rs.uniform(0, 1)
-            q = leaf(L * rs.uniform(.9, 1.2), .082, .012, .008, 5, 5)
+            q = leaf(L * rs.uniform(.9, 1.2), .082, .012, .008, 5, 4)
             q.place((x, y, z + .05), norm([-.34 - .14 * rs.rand(), t * .55 + rs.uniform(-.1, .1), -1]), norm([-1, t * .75, .3])).mat(LEAF)
             q.tint('#c08f2a' if tone > .78 else '#7fa63a', lambda V, u: (.2 + .75 * u[:, 1]) * (1 if tone > .78 else .35 + tone * .6))
             q.tint('#1d2f0d', lambda V, u: smooth(.45, 0, u[:, 1]) * .85).tint('#dfe88a', lambda V, u: (np.abs(u[:, 0] - .5) < .05) * .45)

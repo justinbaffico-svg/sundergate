@@ -6,6 +6,7 @@ from .sdf import Sculpt
 def hand_frame(rig, s, fwd=(1, 0, 0)):
     """Bind frame of a hand: columns are fingers, thumb, back of the hand (left-handed for the left)."""
     f = norm(rig.J['fingers_' + s] - rig.J['hand_' + s])
+    fwd = (0, 0, 1) if abs(f @ norm(fwd)) > .9 else fwd      # wrist bent forward in the bind pose (gunners)
     t = norm(A(fwd, float) - (A(fwd, float) @ f) * f)
     b = np.cross(f, t) * (1 if s == 'r' else -1)
     return np.stack([f, t, b], 1)
@@ -84,7 +85,7 @@ def body(rig, s, m=0, limb=1., torso=1., waist=.8, bust=0., hips=1., shoulder=1.
     return s
 
 
-def ribbon(path, widths, side=(0, 1, 0), nu=4, nv=10, thick=.01, curl=0., wave=0., waves=2., tatter=0., seed=0, sides=None, sharp=60, folds=None, trim=None):
+def ribbon(path, widths, side=(0, 1, 0), nu=4, nv=10, thick=.01, curl=0., wave=0., waves=2., tatter=0., seed=0, sides=None, sharp=78, folds=None, trim=None):
     """Cloth strip along a path. widths taper it (0 = point). curl bows it across; tatter eats the edges."""
     P = resample(path, nv)
     W = resample(widths, nv)
@@ -104,7 +105,7 @@ def ribbon(path, widths, side=(0, 1, 0), nu=4, nv=10, thick=.01, curl=0., wave=0
     return sheet(rows, nu, nv, thick, linear_v=True, sharp=sharp, trim=trim, rim='pinch')
 
 
-def skirt(rows, nu=24, nv=8, gap=0., folds=9, fold=.02, thick=.012, power=1.4, phase=0., drop=None, hem=None, sharp=60, trim=None):
+def skirt(rows, nu=24, nv=8, gap=0., folds=9, fold=.02, thick=.012, power=1.4, phase=0., drop=None, hem=None, sharp=78, trim=None):
     """Lofted garment. rows: (z, cx, rx, ry[, cy]) from top to bottom. gap: opening at the front in degrees.
     folds deepen towards the hem. hem(angle 0..1) -> extra drop of the bottom edge."""
     out = []
@@ -129,7 +130,7 @@ def band(c, r, h=.04, thick=.02, seg=18):
     rows = []
     for dr, dz in ((0, -.5), (thick, -.36), (thick, .36), (0, .5)):
         rows.append(np.stack([(rx + dr) * np.cos(a), (ry + dr) * np.sin(a), np.full(seg, dz * h)], 1))
-    return grid(np.stack(rows), closed_u=True, sharp=50).move(*c)
+    return grid(np.stack(rows), closed_u=True, sharp=80).move(*c)
 
 
 def limb_plate(a, b, r0, r1, arc=170, facing=(1, 0, 0), flare=.0, thick=.014, nu=7, nv=5, bulge=.12, point=0., ridge=0.):
@@ -147,19 +148,7 @@ def limb_plate(a, b, r0, r1, arc=170, facing=(1, 0, 0), flare=.0, thick=.014, nu
         rr = r * (1 + ridge * np.exp(-(t / .22) ** 2))
         z = L * v + point * w * (max(0, v - .5) * 2) ** 1.5
         rows.append(a + np.outer(np.cos(t) * rr, f) - np.outer(np.sin(t) * rr, s) + np.outer(z, d))
-    return orient_out(sheet(rows, nu, nv, thick, sharp=50), a, b)
-
-
-def orient_out(p, a, b):
-    """Flip a wrapped plate if it faces the limb axis (uses the outer half of the shell)."""
-    d = norm(A(b, float) - A(a, float))
-    c = np.array([p.V[list(f)].mean(0) for f in p.F])
-    n = fnormals(p.V, p.F)
-    q = c - a - np.outer((c - a) @ d, d)
-    k = len(p.F) // 2
-    far = np.linalg.norm(q, axis=1)
-    out = far > np.median(far)
-    return p.flip() if np.einsum('ij,ij->', n[out], q[out]) < 0 else p
+    return sheet(rows, nu, nv, thick, sharp=78, rim='pinch')
 
 
 def eyes(centre, y, size, m, bone='head', tilt=18, seg=6):
@@ -177,14 +166,17 @@ def face(rig, skin, lip, brow, iris, tris=1500, jaw=1., nose=1., scale=1., brows
     s.ell(q(.002, 0, .138), A([.098, .077, .102]) * k, 'head', 0)
     s.cone(q(.030, 0, .078), q(.072, 0, .034), .058 * k * jaw, .029 * k * jaw, 'head', 0, .05 * k)
     s.both('cone', q(.055, .040, .100), q(.040, .055, .085), .027 * k, .026 * k, bone='head', mat=0, k=.04 * k)
-    s.cone(q(.092, 0, .128), q(.1115, 0, .094), .0075 * k * nose, .0115 * k * nose, 'head', 0, .012 * k)
+    s.cone(q(.092, 0, .128), q(.1115, 0, .094), .0095 * k * nose, .0135 * k * nose, 'head', 0, .018 * k)
     s.both('cone', q(.0935, .015, .1495), q(.080, .052, .1495 + tilt), .0072 * k, .0042 * k, bone='head', mat=2 if brows else 0, k=.008 * k)
     s.both('ell', q(.104, .032, .126), A([.022, .021, .0125]) * k, bone='head', mat=0, k=.010 * k, op='-')
-    s.ell(q(.088, 0, .0665), A([.0105, .021, .0050]) * k, 'head', 1, .006 * k)
-    s.ell(q(.0865, 0, .0575), A([.012, .018, .006]) * k, 'head', 1, .006 * k)
+    s.ell(q(.088, 0, .0665), A([.0105, .021, .0050]) * k, 'head', 0, .006 * k)
+    s.ell(q(.0865, 0, .0575), A([.012, .018, .006]) * k, 'head', 0, .006 * k)
     s.both('ell', q(-.005, .078, .115), A([.017, .009, .026]) * k, bone='head', mat=0, k=.008 * k)
     s.cone(rig.J['neck'] + [0, 0, -.03], q(-.005, 0, .055), .050 * k, .046 * k, 'neck', 0, .03 * k)
-    out = [s.mesh([skin, lip, brow], tris, voxel, csoft=.003)]
+    hd = s.mesh([skin, lip, brow], tris, voxel, csoft=.003)
+    c = (hd.V - q(.088, 0, .062)) / scale
+    hd.tint(lip['col'], smooth(1.25, .8, np.hypot(c[:, 1] / .023, c[:, 2] / .0095)) * (c[:, 0] > -.02) * .85, rough=lip['rough'])
+    out = [hd]
     white = Mat('#e9e4dc', .25, 0, wear=0, cav=0, var=0)
     for sg in (1, -1):
         c = q(.0765, sg * .0315, .1255)

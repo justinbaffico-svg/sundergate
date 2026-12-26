@@ -27,7 +27,7 @@ def bake(rig, mesh, clip, stance):
     fr = [rig.solve(p, ex(clip, x, x / clip.dur, p) if ex else None) for x, p in zip(t, poses)]
     bind = np.array(rig.pos)
     if clip.clamp:
-        cb = [i for i, n in enumerate(rig.names) if any(n in c['names'] for c in rig.chains) or n in getattr(rig, 'noclamp', ())]
+        cb = [i for i, n in enumerate(rig.names) if any(n in c['names'] for c in rig.chains) or n in getattr(rig, 'noclamp', ()) or n[:-2] == 'hand']       # blades and staffs may bite the ground
         if clip.settle:      # limp arms may sink a little instead of propping the body up
             cb += [i for i, n in enumerate(rig.names) if n[:-2] in ('forearm', 'hand')]
         w = (mesh['jw'] * ~np.isin(mesh['ji'], cb)).sum(1)
@@ -71,12 +71,12 @@ def bake(rig, mesh, clip, stance):
             if q[f] @ q[f - 1] < 0:
                 q[f] = -q[f]
         if np.abs(np.abs(q[:, 3]) - 1).max() > 1e-6 or i == 1:
-            k = anim.reduce_keys(t, q, .026 if i in chained else .006 if rig.names[i].startswith(('hips', 'thigh', 'shin', 'foot')) else .012, True)
+            k = anim.reduce_keys(t, q, .05 if i in chained else .008 if rig.names[i].startswith(('hips', 'thigh', 'shin', 'foot')) else .02, True)
             k = ends if len(k) == 2 else k
             tracks.append((i, 'rotation', t[k], q[k]))
         p = Pl[:, i]
         if np.abs(p - rest[i]).max() > 8e-4:
-            k = anim.reduce_keys(t, p, .0022, False)
+            k = anim.reduce_keys(t, p, .004, False)
             tracks.append((i, 'translation', t[k], p[k]))
     return tracks, float(t[-1])
 
@@ -100,6 +100,8 @@ def build(hid):
     print('BUILT %-9s %6d tris %6d verts %2d bones %4d KB (mesh %d, anim %d, json %d) h=%.2f  %.0fs' % (
         hid, len(mesh['idx']), len(mesh['pos']), len(rig.names), size // 1024, parts['mesh'] // 1024, parts['anim'] // 1024, parts['json'] // 1024, mesh['pos'][:, 2].max(), time.time() - t0))
     print('  ', model.report())
+    if '--notes' in sys.argv:
+        print('\n'.join('    ' + n for n in model.notes))
 
 
 if __name__ == '__main__':

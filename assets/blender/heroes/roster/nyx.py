@@ -70,7 +70,7 @@ def build():
     J = r.J
     s = Sculpt(.03)
     body(r, s, 0, limb=.92, torso=.94, waist=.78, bust=.55, hips=1.02, shoulder=1.02, m_arm=0, m_leg=0)
-    b = s.mesh([INK], 3000, .013)
+    b = s.mesh([INK], 2500, .013)
     # wrapped forearms and thighs: painted bands that follow the limb
     b.tint('#4a3f5c', lambda V, u: (np.sin((V[:, 2] + V[:, 1] * .3) * 95) > .1) * ((np.abs(V[:, 1]) > .36) | (V[:, 2] < .42)) * .55)
     m.add(b, tag='body')
@@ -159,7 +159,7 @@ def stance():
 def clips(r):
     S = stance()
     r.knee_out = .3
-    L = library(r, S, idle_T=2.4, breathe=1.1, idle=lambda u, s, c: dict(Rd=(.05 * s, 0, 0), Ld=(-.05 * c, 0, 0), hips=(.012 * s, .02 * c, 0)))
+    L = library(r, S, idle_T=2.4, breathe=1.1, lay=((.05, -.3, 1), (.1, 1, .3)), idle=lambda u, s, c: dict(Rd=(.05 * s, 0, 0), Ld=(-.05 * c, 0, 0), hips=(.012 * s, .02 * c, 0)))
 
     def arms(u, c, s, b):
         return dict(R=(-.55 + .10 * c, .52, -.30 + .05 * b), Rd=(.25, .55, .75), Ru=(-.7, .7, .1), Rp=(-.3, 1, -.5), L=(-.50 - .10 * c, .50, -.30 + .05 * b), Ld=(.25, .55, .75), Lu=(-.7, .7, .1), Lp=(-.3, 1, -.5))

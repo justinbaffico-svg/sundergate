@@ -21,6 +21,7 @@ TEAM = Mat('#4a5fa8', .75, 0, team=.95, wear=.25)
 def rig():
     J = dict(hips=(0, 0, .955), spine=(0, 0, 1.06), chest=(.0, 0, 1.19), neck=(-.005, 0, 1.425), head=(.005, 0, 1.49), top=(.0, 0, 1.735),
              clav=(0, .04, 1.375), upperarm=(-.005, .175, 1.375), forearm=(-.025, .345, 1.155), hand=(.02, .47, .955), fingers=(.035, .51, .875),
+             fingers_r=(.11, -.47, .955),
              thigh=(0, .088, .93), shin=(.018, .10, .505), foot=(-.015, .105, .09), toe=(.11, .112, .022), tiptoe=(.18, .115, .016))
     r = Rig(1.75, J)
     r.pauldrons(.4)
@@ -99,7 +100,7 @@ def build():
     H = J['head']
     s = Sculpt(.03)
     body(r, s, 0, limb=.90, torso=.92, waist=.74, bust=.72, hips=1.04, shoulder=.98, m_leg=1)
-    b = s.mesh([COAT, CREAM], 2600, .0135)
+    b = s.mesh([COAT, CREAM], 2100, .0135)
     b.tint('#2a1c18', lambda V, u: smooth(.55, .53, V[:, 2]), rough=.42)
     b.tint('#a9714e', lambda V, u: smooth(1.42, 1.435, V[:, 2]) * (np.abs(V[:, 1]) < .09))
     # waistcoat and shirt front

@@ -9,11 +9,11 @@ PINK = Mat('#e08a8a', .5, 0, wear=0, var=.03, cav=.3)
 LIPC = Mat('#4a9a72', .45, 0, wear=0, var=0)
 COAT = Mat('#d9d2bc', .85, 0, wear=.2, var=.12, cav=.6)
 SOOT = Mat('#26231f', .9, 0, wear=.3, wearcol='#5e574c', var=.15)
-YELL = Mat('#f0b414', .42, .15, wear=.9, wearcol='#5a5046', var=.08, cav=.6)
+YELL = Mat('#f7b90f', .42, .1, wear=.35, wearcol='#ffe48a', var=.08, cav=.6)
 STEEL = Mat('#565a60', .4, .85, wear=.7, wearcol='#c9ced4', var=.12)
 DARK = Mat('#26282c', .5, .6, wear=.7, wearcol='#8a8d92', var=.1)
 LEATHER = Mat('#5b3a22', .6, 0, wear=.6, wearcol='#b28258', var=.15)
-GLASS = Mat('#ffd23c', .12, 0, emis=.13, wear=0, cav=0, var=0)
+GLASS = Mat('#ffa51e', .12, 0, emis=.07, wear=0, cav=0, var=0)
 RED = Mat('#c93a22', .45, .1, wear=.7, wearcol='#f4c9a0', var=.06)
 WHT = Mat('#efe9da', .5, .1, wear=.4, var=.05)
 FIRE = Mat('#ff9a2a', .5, 0, emis=.35, wear=0, cav=0, var=0)
@@ -24,6 +24,7 @@ TEETH = Mat('#f3efd8', .35, 0, wear=0, var=.03)
 def rig():
     J = dict(hips=(-.01, 0, .40), spine=(-.015, 0, .455), chest=(-.01, 0, .54), neck=(.015, 0, .715), head=(.03, 0, .745), top=(.03, 0, 1.22),
              clav=(0, .03, .675), upperarm=(-.005, .125, .67), forearm=(-.03, .235, .55), hand=(.015, .325, .43), fingers=(.03, .355, .375),
+             fingers_r=(.075, -.325, .43),
              thigh=(0, .07, .385), shin=(.02, .08, .225), foot=(-.01, .085, .065), toe=(.075, .095, .025), tiptoe=(.135, .10, .02))
     r = Rig(1.3, J)
     r.chain('earl', 'head', [(.0, .175, 1.01), (-.05, .32, 1.075), (-.11, .47, 1.06)], stiff=.22, damp=.10, grav=.4, wind=.35, cols=False)
@@ -189,9 +190,9 @@ def build():
     P = [lathe([(.078, -.42), (.104, -.42), (.112, -.40), (.108, -.34), (.090, -.28), (.090, .34), (.100, .36), (.100, .44), (.132, .56), (.138, .60), (.122, .61), (.092, .46), (.080, .44)], 14, axis='x', sharp=48).mat(YELL)]
     P[0].tint('#26231f', lambda V, u: (V[:, 0] > .30) * (V[:, 0] < .435) * (((np.arctan2(V[:, 2], V[:, 1]) / TAU * 7) % 1) < .5) * 1.)
     P[0].tint('#1b1917', lambda V, u: smooth(.48, .60, V[:, 0]) * .8 + (V[:, 0] < -.33) * .8)
-    P.append(lathe([(0, .40), (.082, .40)], 12, axis='x').flip().mat(SOOT))
+    P.append(lathe([(0, .40), (.082, .40)], 12, axis='x').facing((1, 0, 0)).mat(SOOT))
     P.append(ball((.05, .055, .055), 8, 5).move(.44, 0, 0).mat(RED))           # a rocket nose peeking out
-    P.append(lathe([(.0, -.38), (.080, -.38)], 12, axis='x').mat(FIRE).tint('#c93a12', .5))
+    P.append(lathe([(.0, -.38), (.080, -.38)], 12, axis='x').facing((-1, 0, 0)).mat(FIRE).tint('#c93a12', .5))
     for x, c in ((-.20, STEEL), (.02, TEAM), (.24, STEEL)):
         P.append(lathe([(.089, x - .035), (.102, x - .028), (.102, x + .028), (.089, x + .035)], 14, axis='x').mat(c))
     P.append(box(.17, .035, .035, .006).move(.02, 0, .115).mat(DARK))

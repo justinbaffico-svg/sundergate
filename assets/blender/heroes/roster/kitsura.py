@@ -73,7 +73,7 @@ def build():
         w, q = J['foot_' + sd], J['toe_' + sd]
         s.cone(w + [-.03, 0, -.03], q + [-.01, 0, .025], .042, .040, 'foot_' + sd, 1, .03)
         s.cone(q + [-.02, 0, .022], J['tiptoe_' + sd] + [0, 0, .014], .040, .027, 'toe_' + sd, 1, .03)
-    b = s.mesh([WHITE, WHITE], 1900, .0135)
+    b = s.mesh([WHITE, WHITE], 1500, .0135)
     b.tint('#17151a', lambda V, u: smooth(.36, .40, np.abs(V[:, 1])) * (V[:, 2] > .8))
     b.tint('#d9a582', lambda V, u: smooth(1.375, 1.39, V[:, 2]) * (np.abs(V[:, 1]) < .08))
     m.add(b, tag='body')
@@ -90,7 +90,7 @@ def build():
     s.both('cone', H + [.10, .040, .098], H + [.05, .070, .085], .022, .012, bone='head', mat=0, k=.02)
     s.both('ell', H + [.118, .040, .140], (.020, .025, .0085), bone='head', mat=0, k=.006, op='-', R=eul(0, 0, 24))
     s.ell(H + [-.02, 0, .13], (.090, .10, .12), 'head', 0, .01, op='-')
-    mk = s.mesh([MASK], 1700, .0072, sharp=60)
+    mk = s.mesh([MASK], 1400, .0072, sharp=60)
     mk.tint('#a3161f', lambda V, u: smooth(.010, .004, np.abs(np.abs(V[:, 1]) - .052 - .35 * (V[:, 2] - H[2] - .10) * .3)) * (V[:, 2] < H[2] + .118) * (V[:, 2] > H[2] + .050) * (V[:, 0] > H[0] + .05))
     mk.tint('#a3161f', lambda V, u: smooth(.016, .009, np.abs(V[:, 1])) * (V[:, 2] > H[2] + .175))
     mk.tint('#17151a', lambda V, u: smooth(.176, .186, V[:, 0] - H[0]))
@@ -192,25 +192,25 @@ def build():
         m.add(limb_plate(e + d2 * .06, h, .038, .034, 200, (0, sg, .5), thick=.010, nu=5, nv=4).mat(DARKRED).tint('#cf9f45', lambda V, uv: smooth(.85, .98, uv[:, 1]), metal=.7).bone('forearm_' + sd), tag='hands')
     # tails
     for i, (names, pts, t) in enumerate(r.tails):
-        n = 13
+        n = 12
         p = resample(pts, n)
         v = np.linspace(0, 1, n)
         rad = .012 + .082 * np.sin(np.pi * np.clip(v * .92 + .04, 0, 1) ** 1.35) ** .9
         rad[-1] = .002
         rad *= 1 - .12 * abs(t)
-        o = [(math.cos(a) * (1.0 if k % 2 == 0 else .82), math.sin(a) * (1.0 if k % 2 == 0 else .82)) for k, a in enumerate(np.arange(10) * TAU / 10)]
+        o = [(math.cos(a) * (1.0 if k % 2 == 0 else .82), math.sin(a) * (1.0 if k % 2 == 0 else .82)) for k, a in enumerate(np.arange(8) * TAU / 8)]
         q = tube(p, np.stack([rad, rad * .82], 1), n=n, sect=o, up=(1, 0, 0), caps='op', twist=35 * (1 if i % 2 else -1), sharp=80).mat(FUR)
         q.tint('#c43a35', lambda V, u: smooth(.48, .66, u[:, 1]) * .92).tint('#3f9dff', lambda V, u: smooth(.70, .84, u[:, 1]), emis=.17).tint('#a5dcff', lambda V, u: smooth(.90, 1., u[:, 1]) * .8, emis=.32)
         q.tint('#b8a48c', lambda V, u: smooth(.25, 0, u[:, 1]) * .7)
         q.chain(names, lambda V, u: u[:, 1])
         m.add(q, tag='tails')
         T = norm(np.gradient(p, axis=0))
-        for j, (k, a) in enumerate(((6, 40), (7, 165), (7, 285), (8, 100), (8, 230), (9, 350))):     # tufts where the fur catches light
+        for j, (k, a) in enumerate(((6, 20), (6, 200), (7, 110), (7, 290))):     # tufts where the fur catches light
             ax = norm(np.cross(T[k], [1, 0, 0]))
             rd = math.cos(math.radians(a)) * ax + math.sin(math.radians(a)) * np.cross(T[k], ax)
             L = rad[k] * 2.1
             f = tube([p[k] + rd * rad[k] * .55, p[k] + rd * rad[k] * 1.02 + T[k] * L * .5, p[k] + rd * rad[k] * 1.25 + T[k] * L * 1.15], [(rad[k] * .42, rad[k] * .22), (rad[k] * .30, rad[k] * .14), (.001, .001)], 4, 4, up=rd, caps='op', sharp=80).mat(FUR)
-            v_ = k / 12.
+            v_ = k / 11.
             f.tint('#c43a35', lambda V, u: smooth(.42, .60, v_ + .10 * u[:, 1]) * .92).tint('#3f9dff', lambda V, u: smooth(.62, .82, v_ + .10 * u[:, 1]), emis=.17)
             m.add(f.chain(names, np.full(len(f.V), v_)), tag='tails')
     for q_ in [odachi()]:
