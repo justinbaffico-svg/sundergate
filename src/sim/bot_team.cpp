@@ -61,7 +61,8 @@ void teamPlan(Ctx& c) {
     if (theirs && x > theirsX - kRules.towerRange && atTower < 2) sT += kRules.towerStrength;
     if (ours && x < oursX + kRules.towerRange && atUs < 2) sO += kRules.towerStrength;
   }
-  float adv = sO / (sO + sT);
+  m.adv = contact ? lerp(m.adv, sO / (sO + sT), .4f) : sO / (sO + sT);   // smoothed: one hit should not flip the plan
+  const float adv = m.adv;
 
   // May we walk under their tower?
   float towerHp = theirs ? theirs->hp / std::max(1.f, theirs->maxHp) : 0;
@@ -108,7 +109,7 @@ void teamPlan(Ctx& c) {
   else if (titan && aliveO >= 3 && std::fabs(s.titan.pos.x) < 60 && (s.titan.team == NEUTRAL ? c.lane(s.titan.pos) < theirsX - 6 : c.lane(s.titan.pos) < 30)) want = STANCE_TITAN;
   else if (aliveO + 1 >= aliveT || waveO > 0) want = STANCE_PUSH;
   else want = STANCE_HOLD;
-  if (want == was || t - m.stanceTick > secs(.8f) || want == STANCE_RETREAT || want == STANCE_DEFEND) go(m, want, t);
+  if (want == was || t - m.stanceTick > secs(1.6f) || want == STANCE_DEFEND || (want == STANCE_RETREAT && adv < kRules.retreatAt - .08f)) go(m, want, t);
 
   // Front line the formation hangs from, in lane metres.
   float limit = theirsX - kRules.towerRange - 1.5f, meet;
@@ -180,9 +181,14 @@ void chooseTarget(Ctx& c) {
 
 void chooseMode(Ctx& c) {
   Mem& m = c.m; const MatchState& s = c.s; const float J = c.sk.judgement, agg = unit8(m.aggression) - .5f;
-  float u[MODE_TITAN + 1] = {};
+  float u[MODE_COUNT] = {};
   bool engage = m.stance == STANCE_ENGAGE, hasT = isHero(m.target);
   u[MODE_HOLD] = engage ? .30f : m.stance == STANCE_RETREAT ? .55f : .45f;
+
+  // Leave when hurt, sooner if outnumbered, never forever: pressure off means back to work.
+  float need = saturate((kRules.retreatHp + .15f * unit8(m.patience) - c.hpF) / kRules.retreatHp), press = 0;
+  for (int e = 0; e < TEAM_SIZE; e++) if (c.vis[e]) press = std::max(press, 1 - smoothstep(12, 24, c.ed[e]));
+  if (c.tick - c.me.lastHitTick < secs(1.5f) && c.me.lastHitTick) press = std::max(press, .8f);
 
   if (hasT) {
     static const float base[] = {.42f, .85f, .22f, .50f, .78f, .40f};
@@ -191,29 +197,28 @@ void chooseMode(Ctx& c) {
     v += .22f * (1 - smoothstep(reach, reach + 12, d)) + (hpFrac(o) < .3f ? .22f : 0.f);
     v += (c.adv - .5f) * .7f * J;
     if (!m.dive && c.lane(o.mv.pos) > m.anchor + 10 && !engage) v -= .15f;
+    v -= need * .5f * J * (hpFrac(o) < c.hpF * .7f ? .4f : 1.f);     // hurt, but not if they are worse off
     u[MODE_FIGHT] = v;
   }
 
-  // Leave when hurt, sooner if outnumbered, never forever: pressure off means back to work.
-  float need = saturate((kRules.retreatHp + .15f * unit8(m.patience) - c.hpF) / kRules.retreatHp), press = 0;
-  for (int e = 0; e < TEAM_SIZE; e++) if (c.vis[e]) press = std::max(press, 1 - smoothstep(12, 24, c.ed[e]));
-  if (c.tick - c.me.lastHitTick < secs(1.5f) && c.me.lastHitTick) press = std::max(press, .8f);
   float back = need * 1.15f + std::max(0.f, .46f - c.adv) * 2.2f + (m.stance == STANCE_RETREAT ? .45f : 0.f) - agg * .2f;
   if (m.mode == MODE_RETREAT && c.hpF < kRules.reliefHp) back += .18f;
-  u[MODE_RETREAT] = back * J * (.25f + .75f * press);
+  u[MODE_RETREAT] = back * lerp(.4f, 1.15f, J) * (.25f + .75f * press);
   if (m.stance == STANCE_DEFEND && c.lane(c.pos) < -58) u[MODE_RETREAT] *= .5f;   // nowhere left to run
 
   if (const Structure* x = front(s, u8(1 - c.team)); x && x->vulnerable && m.dive) {
     float d = distXZ(x->pos, c.pos);
-    u[MODE_SIEGE] = (.62f + .25f * (1 - x->hp / std::max(1.f, x->maxHp))) * (1 - smoothstep(26, 44, d)) + (m.stance == STANCE_PUSH ? .1f : 0.f) - .12f * c.foes * J;
+    int close = foesNear(c, c.pos, 11);
+    u[MODE_SIEGE] = (.82f + .25f * (1 - x->hp / std::max(1.f, x->maxHp))) * (1 - smoothstep(24, 44, d)) + (m.stance == STANCE_PUSH ? .1f : 0.f) - .2f * close - need * .4f * J;
   }
 
   int near = 0; for (const Minion& mn : s.minions) near += mn.alive && mn.team != c.team && distXZ(mn.pos, c.pos) < 15 && (m.dive || c.lane(mn.pos) < m.anchor + 7);
   if (near) u[MODE_FARM] = .44f + .025f * std::min(near, 6) + (c.k.squish < .4f && c.k.melee ? -.03f : 0.f) + (m.stance == STANCE_PUSH ? .08f : 0.f) - (c.foes && engage ? .25f : 0.f);
 
   float miss = 1 - c.hpF;
-  if (miss > .25f) for (int n = 0; n < MAX_PICKUPS; n++) {
-    const Pickup& p = s.pickups[n]; if (!p.active) continue;
+  if (m.mode == MODE_RELIC && m.stuck >= 2) m.relicOff = c.tick + secs(12);      // cannot reach it: stop trying
+  if (miss > .25f && c.tick >= m.relicOff) for (int n = 0; n < MAX_PICKUPS; n++) {
+    const Pickup& p = s.pickups[n]; if (!p.active || isVoid(c.w, p.pos)) continue;
     float v = .15f + miss * 1.15f - distXZ(p.pos, c.pos) / 42 - .22f * foesNear(c, p.pos, 9) * J;
     for (int a = 0; a < TEAM_SIZE; a++) {   // leave it for whoever needs it more, players first
       const Hero& h = s.heroes[c.ally0 + a]; if (c.ally0 + a == c.i || !h.alive || distXZ(h.mv.pos, p.pos) > 18) continue;
@@ -222,6 +227,11 @@ void chooseMode(Ctx& c) {
     if (v > u[MODE_RELIC]) { u[MODE_RELIC] = v; m.relic = u8(n); }
   }
 
+  // The spawn platform heals. Worth the walk only when badly hurt and nobody is on my heels; once there, finish the job.
+  float base = distXZ(c.pos, {-80 * c.f, 0, 0});
+  if (c.hpF < .92f && (base < 9 || c.hpF < kRules.homeHp || (m.mode == MODE_HOME && c.hpF < .6f)))
+    u[MODE_HOME] = (base < 9 ? .95f : .35f + (kRules.homeHp + .3f - c.hpF) * 1.1f * J + (base < 34 ? .15f : 0.f)) - (m.stance == STANCE_ENGAGE && base > 40 ? .1f : 0.f);
+
   if (s.titan.alive && s.titan.team != c.team) {
     float d = distXZ(s.titan.pos, c.pos), last = 1 - s.titan.hp / std::max(1.f, s.titan.maxHp);
     u[MODE_TITAN] = (m.stance == STANCE_TITAN ? .72f : .35f) * (1 - smoothstep(30, 50, d)) + (d < 20 ? last * .35f : 0.f) - c.foes * .08f;
@@ -229,7 +239,7 @@ void chooseMode(Ctx& c) {
 
   u[m.mode] += .12f;                                       // hysteresis
   if (c.tick - m.modeTick < secs(.7f)) u[m.mode] += .1f;
-  int best = MODE_HOLD; for (int n = 1; n <= MODE_TITAN; n++) if (u[n] > u[best]) best = n;
+  int best = MODE_HOLD; for (int n = 1; n < MODE_COUNT; n++) if (u[n] > u[best]) best = n;
   if (best == MODE_FIGHT && !hasT) best = MODE_HOLD;
   if (best != m.mode) { m.mode = u8(best); m.modeTick = c.tick; }
 }

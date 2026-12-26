@@ -122,7 +122,7 @@ struct Brain {
     if (fight && d < 13) atTarget(SLOT_1, .55f + .16f * (onLine(dirTo(), 14, 1.8f) - 1), true);
     else if (!flee && minions >= 3) wave(SLOT_1, 12);
     wall(SLOT_2, 7);
-    if (fight && d > 4 && d < 11.5f && c.hpF > .3f && landingSafe(c.w, c.pos, dirTo(), std::min(12.f, d + 2))) atTarget(SLOT_3, .62f + (chasing() ? .12f : 0.f) + (engage ? .06f : -.2f));
+    if (fight && d > 4 && d < 11.5f && c.hpF > .3f && landingSafe(c.w, c.pos, dirTo(), 12)) atTarget(SLOT_3, .62f + (chasing() ? .12f : 0.f) + (engage ? .06f : -.2f));
     escape(SLOT_3, 11, .7f);
     if (!flee) bigCircle(SLOT_ULT, 18, 7, .08f, .27f);
   }
@@ -193,7 +193,7 @@ struct Brain {
       }
       if (who) offer(SLOT_3, engage ? .66f : .5f, heroId(wi), {}, 0); else now(SLOT_3, flee ? .7f : .55f);
     }
-    bigCircle(SLOT_ULT, 15, 9, .02f, .28f);
+    bigCircle(SLOT_ULT, 20, 9, .02f, .28f);
   }
   void grimshaw() {
     bool backup = c.friends >= 2 || c.foes <= 1;
@@ -202,7 +202,7 @@ struct Brain {
     else if (minions >= 3) wave(SLOT_2, 18);
     structures(SLOT_2, 20, .55f);
     if (c.hpF < .6f) now(SLOT_3, .42f + (.6f - c.hpF) * 1.3f + (c.foes ? .08f : -.1f));
-    if (fight && d < 34) { int n = onLine(dirTo(), 38, 4); atTarget(SLOT_ULT, .02f + .22f * n + (d < 14 ? .5f * ringOut(c.pos, c.epos[e], 8) : 0.f)); }
+    if (fight && d < 34) { int n = onLine(dirTo(), 38, 4); atTarget(SLOT_ULT, .02f + .22f * n + (d < 14 ? .5f * ringOut(c.pos, c.epos[e], 11) : 0.f)); }
   }
   void kitsura() {
     float tails = saturate(c.me.passive / 9); bool covered = c.friends >= 2 || c.foes <= 1;
@@ -224,7 +224,7 @@ struct Brain {
     if (nearestFoe() < 4.5f && !flee) { Vec3 q; if (safeEscape(c, retreatDir(c), 10, q)) go(SLOT_2, .72f, q); }
     if ((T && d < 20) || siege) { Vec3 dir = T ? dirTo() : Vec3{c.f, 0, 0}; if (!isVoid(c.w, c.pos + dir * 3)) atPoint(SLOT_3, .6f, c.pos + dir * 3); }
     if (v > 0 && distXZ(trap, c.pos) > 9 && distXZ(trap, c.pos) < 30) atPoint(SLOT_ULT, .6f + v, trap);
-    if (!T || d > 10) bigCircle(SLOT_ULT, 28, 8, .0f, .26f);
+    if (!T || d > 10) bigCircle(SLOT_ULT, 31, 8, .0f, .26f);
     structures(SLOT_ULT, 28, .5f);
   }
   void seraph() {
@@ -233,7 +233,7 @@ struct Brain {
     // Repulse: over the edge if at all possible, otherwise get them off me.
     for (int a = 0; a < TEAM_SIZE; a++) {
       if (!c.vis[a] || c.ed[a] > 6 || c.foe(a).kit == SERAPH) continue;
-      float ro = ringOut(c.pos, c.epos[a], 7);
+      float ro = ringOut(c.pos, c.epos[a], 12);
       float u = ro > 0 ? .5f + .6f * ro * c.sk.judgement : c.ed[a] < 4 ? (kKit[c.foe(a).kit % NUM_HERO_KITS].melee ? .6f : .45f) + (flee ? .25f : 0.f) - .12f * unit8(c.m.patience) : 0.f;
       if (u > 0) offer(SLOT_2, u, heroId(c.foe0 + a), {}, 0);
     }

@@ -41,10 +41,10 @@ extern const KitHint kKit[NUM_HERO_KITS];
 
 /// World and team-level constants.
 struct Rules {
-  float towerRange = 16, towerStrength = .9f, dashDist = 5.5f, hopMax = 4.2f, jumpUp = 1.6f, dropMax = 3.2f, contactRange = 28;
+  float towerRange = 16, towerStrength = .9f, dashDist = 5.f, hopMax = 3.3f, jumpUp = 1.6f, pitY = -1.7f, contactRange = 28;
   float engageAt = .53f, engageDrop = .08f, retreatAt = .38f, retreatDrop = .08f, boldPerSec = .012f;
-  float retreatHp = .40f, reliefHp = .62f, castThreshold = .5f;
-  u32 planTicks = 6, pathTicks = 4;
+  float retreatHp = .40f, reliefHp = .62f, homeHp = .30f, castThreshold = .5f;
+  u32 planTicks = 6, pathTicks = 5;
 };
 extern const Rules kRules;
 
@@ -55,7 +55,7 @@ extern const int kAugCount;
 
 // ---------- Memory: must fit BotMemory ----------
 enum Stance : u8 { STANCE_HOLD, STANCE_ENGAGE, STANCE_RETREAT, STANCE_PUSH, STANCE_DEFEND, STANCE_TITAN };
-enum Mode : u8 { MODE_HOLD, MODE_FIGHT, MODE_RETREAT, MODE_SIEGE, MODE_FARM, MODE_RELIC, MODE_TITAN };
+enum Mode : u8 { MODE_HOLD, MODE_FIGHT, MODE_RETREAT, MODE_SIEGE, MODE_FARM, MODE_RELIC, MODE_TITAN, MODE_HOME, MODE_COUNT };
 enum PendFlag : u8 { PF_GROUND = 1, PF_POINT = 2, PF_SELF = 4 };
 constexpr u8 NONE8 = 255;
 
@@ -63,19 +63,19 @@ struct Sighting { i16 x = 0, y = 0, z = 0; u16 since = 0; u8 seen = 0, known = 0
 struct Mem {
   u32 lastTick = 0;
   u8 inited = 0, stance = STANCE_HOLD, focus = NONE8, dive = 0;
-  u32 stanceTick = 0; float anchor = 0;
+  u32 stanceTick = 0; float anchor = 0, adv = .5f;                ///< team plan, equal across the team
   u8 mode = MODE_HOLD, los = 0, stuck = 0, relic = 0; u32 modeTick = 0;
   u8 aggression = 0, patience = 0, ringLove = 0, quirk = 0;    ///< personality, 0..255
   float yaw = 0, pitch = 0, yawV = 0, pitchV = 0, goalYaw = 0;
   float errY = 0, errP = 0, errGY = 0, errGP = 0; u32 errTick = 0;
   EntityId target = ID_NONE, shoot = ID_NONE, track = ID_NONE, pendTgt = ID_NONE;
   u32 trackTick = 0; Vec3 trackVel;
-  u8 pendSlot = NONE8, pendFlags = 0, pad = 0; i8 side = 1; u32 pendUntil = 0, nextCast = 0; Vec3 pendAt;
+  u8 pendSlot = NONE8, pendFlags = 0, trapped = 0; i8 side = 1; u32 pendUntil = 0, nextCast = 0; Vec3 pendAt;
   u32 strafeUntil = 0; float strafe = 1;
   u32 hopUntil = 0; float hopX = 0, hopZ = 0;
   float pathX = 0, pathZ = 0; i8 edgeX = 0, edgeZ = 0;           ///< cached path step, and push away from nearby drops
   float stuckX = 0, stuckZ = 0; u32 stuckTick = 0; u16 wantTicks = 0, prevButtons = 0;
-  u32 offerTick = 0, sideUntil = 0;
+  u32 offerTick = 0, sideUntil = 0, relicOff = 0;
   Sighting sight[TEAM_SIZE];
 };
 static_assert(sizeof(Mem) <= sizeof(BotMemory), "bot memory overflow");
@@ -120,12 +120,13 @@ void chooseTarget(Ctx& c);
 void chooseMode(Ctx& c);
 
 // ---------- Steering (bot_steer.cpp) ----------
-bool isVoid(const World& w, Vec3 p);                                          ///< no floor worth standing on near p
+bool isVoid(const World& w, Vec3 p);                                          ///< open rift here (blocked by masonry does not count)
 float voidDistance(const World& w, Vec3 p, Vec3 dir, float maxD);              ///< metres until the floor ends, or maxD
 bool nearestVoid(const World& w, Vec3 p, float maxD, Vec3& dir, float& dist);  ///< direction to the closest drop
 bool landingSafe(const World& w, Vec3 p, Vec3 dir, float dist);
 bool safeEscape(const Ctx& c, Vec3 want, float dist, Vec3& out);               ///< safe landing closest to `want`
 Vec3 retreatDir(const Ctx& c);
+float travelOf(int kit, int slot);                                             ///< metres a cast moves its caster along the view, negative = backwards
 void senseThreats(Ctx& c);
 void steer(Ctx& c, InputCmd& cmd);
 

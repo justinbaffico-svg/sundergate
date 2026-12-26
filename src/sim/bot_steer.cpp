@@ -18,9 +18,15 @@ struct Look { Block kind = CLEAR; float d = 9; bool hopUp = false; };
 /// Walk the floor ahead a couple of metres.
 Look look(const Ctx& c, Vec3 dir, float maxD) {
   Look r; float y = c.pos.y;
+  // Near a drop the 1.6 m nav columns are too coarse: feel for the real floor one step ahead.
+  if (c.m.edgeX || c.m.edgeZ) for (float d : {.6f, 1.2f}) {
+    float h = c.w.groundY(c.pos.x + dir.x * d, c.pos.z + dir.z * d, y + 1.2f);
+    if (h < y - .5f - d && h < kRules.pitY && !(h > NO_FLOOR && c.pos.y < kRules.pitY)) { r.kind = HOLE; r.d = d; return r; }
+  }
   for (float d = .9f; d <= maxD + .01f; d += .85f) {
     float h = c.w.navHeight(c.pos.x + dir.x * d, c.pos.z + dir.z * d);
-    if (h < NO_FLOOR || h < y - kRules.dropMax) { r.kind = HOLE; r.d = d; return r; }
+    if (h < NO_FLOOR) { r.kind = c.w.groundY(c.pos.x + dir.x * d, c.pos.z + dir.z * d, y + 2) > NO_FLOOR ? WALL : HOLE; r.d = d; return r; }   // blocked columns also read as no floor
+    if (h < kRules.pitY && h < y - 1.5f && !c.m.trapped) { r.kind = HOLE; r.d = d; return r; }   // falls are free, pits are not
     if (h > y + kRules.jumpUp && h < y + 12) { r.kind = WALL; r.d = d; return r; }
     if (h > y + .7f && d < 2) r.hopUp = true;
     y = h > y + 12 ? y : h;                                    // an overhead roof is not a floor
@@ -42,25 +48,29 @@ Vec3 safeDir(Ctx& c, Vec3 want, bool urgent, bool& jump) {
   Mem& m = c.m; float l = len2(want); if (l < .05f) return {};
   Vec3 d = flat(want) / l; float speed = len2(c.me.mv.vel), ahead = speed > 9 ? 3.5f : 2.6f;
   Look a = look(c, d, ahead);
-  if (a.kind == CLEAR) { jump |= a.hopUp; return want; }
+  // Only hop up a step if there is somewhere to come down.
+  auto hopOk = [&](Vec3 q) { for (float g = 1.8f; g < 4.6f; g += .9f) if (c.w.navHeight(c.pos.x + q.x * g, c.pos.z + q.z * g) < NO_FLOOR) return false; return true; };
+  if (a.kind == CLEAR) { jump |= a.hopUp && hopOk(d); return want; }
   static const float swing[] = {.45f, .9f, 1.3f, 1.8f, 2.4f};
   Vec3 best; float bestD = a.d; bool found = false; float used = 9;
   if (c.tick >= m.sideUntil) { m.side = c.rng.below(2) ? 1 : -1; }
   for (float g : swing) {
     for (int k = 0; k < 2 && !found; k++) {
       i8 side = k ? i8(-m.side) : m.side; Vec3 q = turn(d, g * side); Look b = look(c, q, ahead);
-      if (b.kind == CLEAR) { best = q; found = true; used = g; jump |= b.hopUp; if (k) m.side = side; m.sideUntil = c.tick + secs(1.2f); }
+      if (b.kind == CLEAR) { best = q; found = true; used = g; jump |= b.hopUp && hopOk(q); if (k) m.side = side; m.sideUntil = c.tick + secs(1.2f); }
       else if (b.d > bestD) { bestD = b.d; best = q; }
     }
     if (found) break;
   }
   // A gap with a far side: jump it if going round would mean turning away.
+  float along = dot(c.me.mv.vel, d);
   if (a.kind == HOLE && urgent && used > .95f && c.me.mv.grounded) {
-    for (float g = a.d + 1.2f; g <= a.d + kRules.hopMax; g += .8f) {
+    for (float g = a.d + 1.2f; g <= std::max(a.d - .5f, 0.f) + kRules.hopMax; g += .8f) {
       float h = c.w.navHeight(c.pos.x + d.x * g, c.pos.z + d.z * g);
       if (h < NO_FLOOR || h > c.pos.y + 1.1f || h < c.pos.y - 5) continue;
       if (c.w.navHeight(c.pos.x + d.x * (g + 1), c.pos.z + d.z * (g + 1)) < NO_FLOOR) continue;
-      if (a.d < 1.9f && speed > 3.5f) { jump = true; m.hopUntil = c.tick + secs(1.1f); m.hopX = d.x; m.hopZ = d.z; }
+      if (a.d < 1.9f && along < 4 && a.d < 1) return d * -.6f;   // too slow to clear it: back up for a run
+      if (a.d < 1.9f && along > 5) { jump = true; m.hopUntil = c.tick + secs(1.1f); m.hopX = d.x; m.hopZ = d.z; }
       return d;
     }
   }
@@ -118,6 +128,7 @@ Goal goalFor(const Ctx& c) {
       if (best < 99) { g.keep = c.k.melee ? 1.8f : c.k.ideal * .8f; g.combat = true; return g; }
       break;
     }
+    case MODE_HOME: g.at = {-80 * c.f, c.pos.y, (c.i % TEAM_SIZE - 2) * 1.5f}; return g;
     case MODE_RELIC: g.at = s.pickups[m.relic % MAX_PICKUPS].pos; return g;
     case MODE_TITAN: g.at = s.titan.pos; g.keep = c.k.melee ? 4.2f : std::max(8.f, c.k.ideal); g.combat = true; return g;
     default: break;
@@ -132,7 +143,7 @@ void refreshPath(Ctx& c, Vec3 to) {
   if (len2(out) < .1f) out = normalize(d, {c.f, 0, 0});
   c.m.pathX = out.x; c.m.pathZ = out.z;
   Vec3 edge; float dist; c.m.edgeX = c.m.edgeZ = 0;
-  if (nearestVoid(c.w, c.pos, 3.4f, edge, dist)) { c.m.edgeX = i8(-edge.x * 100); c.m.edgeZ = i8(-edge.z * 100); }
+  if (nearestVoid(c.w, c.pos, 3.9f, edge, dist)) { float k = dist < 2 ? 120.f : dist < 3 ? 70.f : 25.f; c.m.edgeX = i8(-edge.x * k); c.m.edgeZ = i8(-edge.z * k); if (!c.m.edgeX && !c.m.edgeZ) c.m.edgeX = 1; }
 }
 
 /// Launch a movement ability toward a direction, if this kit has one ready.
@@ -143,9 +154,41 @@ bool mobility(Ctx& c, Vec3 dir) {
   c.m.pendSlot = k; c.m.pendFlags = PF_POINT; c.m.pendTgt = ID_NONE; c.m.pendUntil = c.tick + secs(.6f); c.m.pendAt = c.eye + aim * 8;
   return true;
 }
+/// In a crater: is there a way to walk out, and if not, which side is the lowest? Sets m.trapped and the path.
+void checkPit(Ctx& c) {
+  Mem& m = c.m; m.trapped = 0;
+  if (c.pos.y > kRules.pitY + .3f || isVoid(c.w, c.pos)) return;
+  float best = 99; Vec3 dir, exit; bool walk = false; Vec3 want{m.pathX, 0, m.pathZ};
+  for (int n = 0; n < 12; n++) {
+    Vec3 q = dirFromYawPitch(n * TAU / 12, 0);
+    for (float d = 1.6f; d < 9; d += 1.6f) {
+      Vec3 p = c.pos + q * d; float h = c.w.navHeight(p.x, p.z); if (h < NO_FLOOR) break;   // no digging toward the rift
+      if (h < kRules.pitY + .5f) continue;
+      float cost = d + std::max(0.f, h - c.pos.y - 1.5f) * 2 - dot(q, want) * 2;
+      if (cost < best) { best = cost; dir = q; exit = {p.x, h, p.z}; }
+      break;
+    }
+  }
+  if (best > 90) return;
+  Vec3 step; walk = m.stuck < 3 && c.w.navHeight(c.pos.x, c.pos.z) < c.pos.y + 1.5f && c.w.pathStep(c.pos, exit, step);   // the nav grid knows nothing of caves
+  if (walk) { m.pathX = step.x; m.pathZ = step.z; } else { m.trapped = 1; m.pathX = dir.x; m.pathZ = dir.z; }
+}
+/// Leave a crater the hard way: leap with whatever goes up, else cut a ramp, and keep jumping.
+void climbOut(Ctx& c, Vec3 dir) {
+  Mem& m = c.m; if (m.pendSlot != NONE8 || c.tick < m.nextCast) return;
+  struct Tool { u8 slot; float up; };   // up = metres above the eye to aim at, 6 m out
+  static const Tool tool[NUM_HERO_KITS][2] = {{{SLOT_3, 0}, {SLOT_1, 0}}, {{SLOT_1, 0}, {NONE8, 0}}, {{SLOT_3, 0}, {SLOT_1, 0}}, {{SLOT_3, 0}, {SLOT_1, 2.2f}}, {{SLOT_3, -9}, {NONE8, 0}},
+                                              {{SLOT_ULT, -9}, {NONE8, 0}}, {{SLOT_2, 1.5f}, {NONE8, 0}}, {{SLOT_ULT, 0}, {SLOT_1, 0}}, {{SLOT_2, 0}, {SLOT_1, 0}}, {{SLOT_1, 1.5f}, {NONE8, 0}}};
+  for (const Tool& q : tool[c.me.kit % NUM_HERO_KITS]) {
+    if (q.slot == NONE8 || !ready(c, q.slot)) continue;
+    Vec3 aim = c.me.kit == ODESSA && q.slot == SLOT_3 ? -dir : dir;
+    m.pendSlot = q.slot; m.pendTgt = ID_NONE; m.pendFlags = PF_POINT; m.pendUntil = c.tick + secs(.8f); m.pendAt = q.up < -5 ? c.pos + dir * 1.5f : c.eye + aim * 6 + Vec3{0, q.up, 0};
+    return;
+  }
+}
 }  // namespace
 
-bool isVoid(const World& w, Vec3 p) { return w.navHeight(p.x, p.z) < NO_FLOOR; }
+bool isVoid(const World& w, Vec3 p) { return w.navHeight(p.x, p.z) < NO_FLOOR && w.groundY(p.x, p.z, std::max(p.y, -4.f) + 2) < NO_FLOOR; }
 float voidDistance(const World& w, Vec3 p, Vec3 dir, float maxD) {
   for (float d = 1.f; d < maxD; d += 1.1f) if (isVoid(w, p + dir * d)) return d;
   return maxD;
@@ -163,6 +206,12 @@ bool safeEscape(const Ctx& c, Vec3 want, float dist, Vec3& out) {
   Vec3 d = normalize(flat(want), {-c.f, 0, 0});
   for (float a : {0.f, .5f, -.5f, 1.f, -1.f, 1.5f, -1.5f}) { Vec3 q = turn(d, a); if (landingSafe(c.w, c.pos, q, dist)) { out = q; return true; } }
   return false;
+}
+float travelOf(int kit, int slot) {
+  switch (kit * 8 + slot) {
+    case BRAKKA * 8 + SLOT_3: return 12; case NYX * 8 + SLOT_1: return 9; case CINDER9 * 8 + SLOT_3: return 10; case ODESSA * 8 + SLOT_3: return -9;
+    case VOLTA * 8 + SLOT_2: return 8; case KITSURA * 8 + SLOT_1: return 7; case PIP * 8 + SLOT_2: return 10; default: return 0;
+  }
 }
 Vec3 retreatDir(const Ctx& c) {
   Vec3 d = c.w.flowDir(1 - c.team, c.pos), away;
@@ -215,15 +264,16 @@ void steer(Ctx& c, InputCmd& cmd) {
 
   // Airborne over nothing: everything else can wait.
   if (!mv.grounded) {
-    Vec3 to = c.pos + flat(mv.vel) * .3f; bool under = !isVoid(c.w, c.pos) && c.w.navHeight(c.pos.x, c.pos.z) < c.pos.y + 1.5f;
-    if (t < m.hopUntil && c.pos.y > -6) { cmd.moveX = m.hopX; cmd.moveZ = m.hopZ; if (mv.vel.y < -4 && !under && isVoid(c.w, to)) cmd.buttons |= BTN_JUMP; return; }
-    if (!under || isVoid(c.w, to)) {
+    auto floorAt = [&](Vec3 p) { return c.w.groundY(p.x, p.z, c.pos.y + .5f) > -6; };
+    Vec3 to = c.pos + flat(mv.vel) * .3f; bool under = floorAt(c.pos), ahead = floorAt(to);
+    if (t < m.hopUntil && c.pos.y > -6) { cmd.moveX = m.hopX; cmd.moveZ = m.hopZ; if (mv.vel.y < -4 && !under && !ahead) cmd.buttons |= ready(c, SLOT_DASH) ? BTN_DASH : BTN_JUMP; return; }
+    if (!under || !ahead) {
       Vec3 d; float dist;
       if (nearestGround(c, c.pos, d, dist)) {
         cmd.moveX = d.x; cmd.moveZ = d.z;
         if (!under && mv.vel.y < 1) {
           cmd.buttons |= BTN_JUMP;
-          if (dist > 1.8f && ready(c, SLOT_DASH)) cmd.buttons |= BTN_DASH;
+          if (mv.vel.y < -2.5f && ready(c, SLOT_DASH)) cmd.buttons |= BTN_DASH;
           else if (m.pendSlot == NONE8 && mv.vel.y < -2) mobility(c, d);
         }
         return;
@@ -232,7 +282,10 @@ void steer(Ctx& c, InputCmd& cmd) {
   } else m.hopUntil = 0;
 
   Goal g = goalFor(c); Vec3 to = flat(g.at - c.pos); float d = len2(to), side = 0;
-  if ((t + u32(c.i)) % kRules.pathTicks == 0 || (m.pathX == 0 && m.pathZ == 0)) refreshPath(c, g.at);
+  if (m.trapped ? (t + u32(c.i)) % TICK_HZ == 0 : (t + u32(c.i)) % kRules.pathTicks == 0 || (m.pathX == 0 && m.pathZ == 0)) {
+    refreshPath(c, g.at);
+    if (c.pos.y < kRules.pitY + .3f) checkPit(c); else m.trapped = 0;
+  } else if (m.trapped && c.pos.y > kRules.pitY + 1) m.trapped = 0;
   Vec3 path{m.pathX, 0, m.pathZ}, straight = d > .01f ? to / d : Vec3{};
 
   if (t >= m.strafeUntil) {   // irregular direction changes; better players change more often and less predictably
@@ -278,11 +331,13 @@ void steer(Ctx& c, InputCmd& cmd) {
     const Hero& h = s.heroes[c.ally0 + a]; if (c.ally0 + a == c.i || !h.alive) continue;
     Vec3 o = flat(c.pos - h.mv.pos); float l = len2(o); if (l < 2.6f) want += normalize(o, dirFromYawPitch(c.i * 1.1f, 0)) * (.7f * (1 - l / 2.6f));
   }
-  if (!travel || g.combat) want += Vec3{m.edgeX * .01f, 0, m.edgeZ * .01f} * (.55f * c.sk.judgement);
+  if (m.mode != MODE_RELIC && m.mode != MODE_HOME) want += Vec3{m.edgeX * .01f, 0, m.edgeZ * .01f} * (travel && !g.combat ? .35f : .5f + .5f * c.sk.judgement);
   if (c.threat.any) {
     want = c.threat.away * 1.3f + want * .35f; urgent = true;
     if ((c.threat.big || c.threat.eta < .4f) && ready(c, SLOT_DASH) && (c.threat.big || c.hpF < .7f)) dash = c.threat.away;
   }
+
+  if (m.trapped) { want = path; jump = t % 10 == 0; urgent = travel = true; dash = {}; if (nearest > 9 || t % 90 < 45) climbOut(c, path); }
 
   // Unstick: hop, then sidestep and shoot, then burn a movement skill.
   if (t - m.stuckTick >= TICK_HZ) {
@@ -294,11 +349,15 @@ void steer(Ctx& c, InputCmd& cmd) {
   }
   if (m.stuck) { jump |= t % 12 == 0; if (m.stuck >= 2) want = turn(normalize(want, path), (m.stuck >= 5 ? 2.1f : 1.1f) * m.side); }
 
-  Vec3 dir = safeDir(c, want, urgent, jump); float l = len2(dir); if (l > 1) dir = dir / l;
+  Vec3 dir = want;
+  if (!m.trapped) dir = safeDir(c, want, urgent, jump);
+  else if (mv.grounded) for (float a : {0.f, .6f, -.6f, 1.2f, -1.2f, 2.2f, -2.2f, PI}) {   // down here only the open rift matters
+    dir = turn(want, a); Vec3 p = c.pos + dir * .8f, q = c.pos + dir * 1.5f; if (c.w.groundY(p.x, p.z, c.pos.y + 1.8f) > NO_FLOOR && c.w.groundY(q.x, q.z, c.pos.y + 1.8f) > NO_FLOOR) break;
+  } float l = len2(dir); if (l > 1) dir = dir / l;
   // Brake if momentum is about to carry us off an edge the wish itself would not cross.
   if (mv.grounded && !jump && t >= m.hopUntil) {
     Vec3 slide = c.pos + flat(mv.vel) * .28f;
-    if (isVoid(c.w, slide) && dot(dir, flat(mv.vel)) > 0) { Vec3 b = normalize(flat(mv.vel), {}); dir = dir - b * (dot(dir, b) + .8f); }
+    if ((m.edgeX || m.edgeZ) && c.w.groundY(slide.x, slide.z, c.pos.y + 1.2f) < std::min(kRules.pitY, c.pos.y - 1.5f) && dot(dir, flat(mv.vel)) > 0) { Vec3 b = normalize(flat(mv.vel), {}); dir = dir - b * (dot(dir, b) + .8f); }
   }
   cmd.moveX = dir.x; cmd.moveZ = dir.z;
   if (len2(dash) > .1f && mv.grounded) {

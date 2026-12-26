@@ -235,7 +235,9 @@ void think(Ctx& c, InputCmd& cmd) {
   if (casting) {
     const AbHint& h = c.k.ab[m.pendSlot];
     float slack = m.pendTgt != ID_NONE ? h.radius * .8f + entityRadius(c.s, m.pendTgt) : std::max(1.f, h.radius * .5f);
-    if ((m.pendFlags & PF_SELF) || off < clamp(std::atan(slack / dist), .035f, .5f)) {
+    float go = travelOf(c.me.kit, m.pendSlot);
+    if (go != 0 && off < .3f && c.pos.y > -2 && c.sk.judgement > .2f && !landingSafe(c.w, c.pos, dirFromYawPitch(go > 0 ? m.yaw : m.yaw + PI, 0), std::fabs(go))) m.pendSlot = NONE8;   // the floor has changed since I had this idea
+    else if ((m.pendFlags & PF_SELF) || off < clamp(std::atan(slack / dist), .035f, .5f)) {
       cmd.buttons |= u16(1 << m.pendSlot);
       m.pendSlot = NONE8; m.nextCast = t + secs(c.sk.castGap * c.rng.range(.7f, 1.3f));
     }
