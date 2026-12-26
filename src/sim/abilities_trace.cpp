@@ -42,12 +42,16 @@ void SimOps::line(Attack a,Vec3 p,Vec3 d,float reach,float width,float amount,fl
   bool single=a.kit==ODESSA && a.slot==0;
   if(single||a.kit==THORNE){
     auto wall=w.raycast(p,d,reach);
-    if(wall.hit){reach=wall.t;event(EV_IMPACT,a,wall.pos,width,ID_NONE,wall.normal);}
+    if(wall.hit)reach=wall.t;
   }
   EntityId dst=ID_NONE;
   if(single){
     dst=trace(a,p,d,reach,width);
-    if(dst!=ID_NONE){event(EV_IMPACT,a,p+d*reach,width,dst,d);damage(a,dst,amount);}
+    if(dst!=ID_NONE){
+      auto target=body(dst);
+      if(isHero(dst) && (p+d*reach).y>target.pos.y+.78f*target.height)a.sub=1;
+      event(EV_IMPACT,a,p+d*reach,width,dst,d);damage(a,dst,amount);
+    }
   }else each([&](EntityId j){
     if(team(a.src)==team(j))return;
     float t=contact(p,d,body(j),width);
@@ -58,6 +62,8 @@ void SimOps::line(Attack a,Vec3 p,Vec3 d,float reach,float width,float amount,fl
       if(a.kit==THORNE)status(a,j,ST_ROOT,1.1f);
     }
   });
+  if(reach<heroDef(a.kit).ability[a.slot].range && dst==ID_NONE && (single||a.kit==THORNE))
+    event(EV_IMPACT,a,p+d*reach,width,ID_NONE,-d);
   beam(a,p,p+d*reach,dst);
   if(dig>0)for(float t=dig;t<=reach+.25f;t+=dig*1.4f)carve(a,p+d*t,dig,d);
 }
@@ -148,7 +154,12 @@ void SimOps::missiles(){
         }
       });
     }
-    float t=dist;EntityId j=trace(a,q.pos,dir,t,q.radius,&hits,q.kit==THORNE);
+    float t=dist;
+    EntityId j=ID_NONE;
+    if(q.kit==KIT_NONE && q.slot==MP_TOWER_BOLT && visible(q.target)){
+      float time=contact(q.pos,dir,body(q.target),q.radius);
+      if(time<=dist){t=time;j=q.target;}
+    }else j=trace(a,q.pos,dir,t,q.radius,&hits,q.kit==THORNE);
     if(j!=ID_NONE && isHero(j) && active(s.heroes[j],ST_PARRY,now) && team(j)!=q.team){
       q.pos+=dir*t;event(EV_IMPACT,from(j,2,1),q.pos,q.radius,q.owner,-dir);
       q.target=q.owner;q.owner=j;q.team=team(j);q.vel=-q.vel;hits={};

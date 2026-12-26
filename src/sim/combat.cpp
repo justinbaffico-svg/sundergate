@@ -44,7 +44,11 @@ void SimOps::status(Attack a,EntityId j,u8 type,float seconds,float mag) {
       }
       if(v.until<replace->until)replace=&v;
     }
-    if(type==ST_STUN || type==ST_AIRBORNE || type==ST_ROOT)h.mv.dashUntil=0;
+    if(type==ST_STUN || type==ST_AIRBORNE || type==ST_ROOT){
+      if(h.mv.dashUntil>now)h.castUntil=0;
+      h.mv.dashUntil=0;
+    }
+    if(replace->type==ST_SHIELDED && type!=ST_SHIELDED)h.shield=0;
     if(type==ST_BURN)rt.heroes[j].burnSlot=a.slot;
     *replace={type,a.src,mag,until};
   } else return;
@@ -72,7 +76,7 @@ void SimOps::push(Attack a,EntityId j,Vec3 velocity,float stun){
     auto& h=s.heroes[j];
     if(active(h,ST_UNTARGETABLE,now)||(h.kit==SERAPH && lengthSq(velocity)<64))return;
     if(team(a.src)!=h.team && isHero(a.src)){
-      h.lastHitBy=a.src;h.lastHitTick=now;rt.heroes[j].hurtBy[a.src]=now;
+      h.lastHitBy=a.src;h.lastHitTick=now;rt.heroes[j].lastHitSlot=a.slot;rt.heroes[j].hurtBy[a.src]=now;
     }
     h.mv.dashUntil=0;
     h.mv.vel=h.mv.vel*.25f+velocity;
@@ -93,7 +97,7 @@ void SimOps::die(EntityId i,Attack a,bool ring) {
   h.castUntil=h.mv.dashUntil=0;
   h.respawnAt=now+secs(std::min(s.suddenDeath?12.f:25.f,6.f+1.2f*h.level));
   for(auto& st:h.status)st={};
-  if(ring) a=now<=h.lastHitTick+secs(6)?from(h.lastHitBy):Attack{};
+  if(ring) a=now<=h.lastHitTick+secs(6)?from(h.lastHitBy,rt.heroes[i].lastHitSlot):Attack{};
   a.sub=ring;
   event(EV_DEATH,a,h.mv.pos,0,i);
   if(team(a.src)<NEUTRAL && team(a.src)!=h.team){
@@ -118,7 +122,7 @@ void SimOps::die(EntityId i,Attack a,bool ring) {
     blast(from(a.src,SLOT_ULT,20),h.mv.pos,5,s.heroes[a.src].power*2,3,12,false);
 }
 bool SimOps::damage(Attack a,EntityId j,float amount,bool proc,bool melee){
-  if(!alive(j)||j==a.src || team(a.src)==team(j) || amount<=0)return false;
+  if(s.phase==PH_ENDED || !alive(j)||j==a.src || team(a.src)==team(j) || amount<=0)return false;
   Hero* src=isHero(a.src)?&s.heroes[a.src]:nullptr;
   Hero* dst=isHero(j)?&s.heroes[j]:nullptr;
   Vec3 pos=body(j).center();
@@ -136,11 +140,11 @@ bool SimOps::damage(Attack a,EntityId j,float amount,bool proc,bool melee){
   if(isStructure(j)){
     auto& x=s.structures[j-ID_STRUCTURE];
     if(!x.vulnerable || team(a.src)==NEUTRAL)return false;
-    armor=s.suddenDeath?0:55;
+    armor=s.suddenDeath?0:40;
     if(src){
       bool escorted=false;
       for(auto& m:s.minions)if(m.alive && m.team==src->team && distXZ(m.pos,x.pos)<14){escorted=true;break;}
-      if(!escorted && !s.suddenDeath)amount*=.32f;
+      if(!escorted && !s.suddenDeath)amount*=.4f;
       if(a.slot==0 && has(*src,RAM))amount*=2;
     }
   }
@@ -148,6 +152,7 @@ bool SimOps::damage(Attack a,EntityId j,float amount,bool proc,bool melee){
     if(src->isBot)amount*=sim.cfg_.difficulty==DF_RECRUIT?.85f:sim.cfg_.difficulty==DF_NIGHTMARE?1.15f:1.f;
     if(proc) {
       if(src->kit==NYX && dst && dot(heading(src->mv.pos-pos),dirFromYawPitch(dst->mv.yaw,0))<-.35f){amount*=1.35f;bonus=true;}
+      if(src->kit==ODESSA && a.slot==0 && a.sub==1){amount*=1.4f;bonus=true;}
       if(src->kit==ODESSA && distXZ(pos,src->mv.pos)>15){amount*=1.3f;bonus=true;}
       if(a.slot==0 && dst && has(*src,EXECUTION) && dst->hp<dst->maxHp*.3f){amount*=1.6f;bonus=true;}
       if(src->kit==KITSURA && a.slot>0 && a.slot<4 && !isStructure(j))src->passive=std::min(9.f,src->passive+1);
@@ -165,7 +170,7 @@ bool SimOps::damage(Attack a,EntityId j,float amount,bool proc,bool melee){
       }
     }
     if(src || !isHero(dst->lastHitBy) || now>dst->lastHitTick+secs(6)){
-      dst->lastHitBy=a.src;dst->lastHitTick=now;
+      dst->lastHitBy=a.src;dst->lastHitTick=now;history.lastHitSlot=a.slot;
     }
     amount=std::min(amount,dst->hp+dst->shield);
     dst->dmgTaken+=amount;
@@ -226,7 +231,7 @@ void SimOps::carve(Attack a,Vec3 p,float radius,Vec3 dir){
   if(has(h,QUARRY)&&now>=history.quarryAt){
     history.quarryAt=now+secs(1);heal(a,a.src,.04f*h.maxHp);
   }
-  if(h.kit==PIP){
+  if(h.kit==PIP && a.sub!=3){
     // Read the new events by index. Secondary explosions may grow the World queue.
     auto end=w.events().size();
     for(auto i=before;i<end;i++)if(w.events()[i].type==WE_BLOCK_BROKEN)

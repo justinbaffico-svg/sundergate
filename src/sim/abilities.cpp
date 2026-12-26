@@ -1,6 +1,6 @@
 // GameEvent sub on CAST / IMPACT / BEAM / EXPLOSION (0 unless specified):
-// Brakka B, Kitsura B: 0/1/2 combo index. Brakka 3: 1 drag. Nyx 2: 1 returning,
-// U: 1..6 strike. Cinder 1: 1 pool. Odessa 2: 1 armed trap. Thorne 3: 1 repair.
+// Odessa B impact: 1 precision hit. Brakka B, Kitsura B: 0/1/2 combo index. Brakka 3: 1 drag. Nyx 2: 1 returning,
+// U: 1..6 strike. Cinder 1/3: 1 pool. Odessa 2: 1 armed trap. Thorne 3: 1 repair.
 // Volta B: 1/2 chain hops. Grimshaw 2: 0..4 barrel. Kitsura 2: 1 reflection,
 // U: 1..9 slash. Pip 1: 1 sticky, 2 children; 3 on any slot is Shrapnel.
 // Seraph 1: 1 recast. Any kit: 20 Fallout, 21 Stormcall, 22 pillar, 23 boots,
@@ -33,7 +33,10 @@ void SimOps::cast(EntityId i,u8 slot){
   }
   h.cdTicks[slot]=secs(cd);h.readyAt[slot]=now+h.cdTicks[slot];h.charges[slot]--;
   if(h.charges[slot])h.readyAt[slot]=now+secs(.26f);
-  if(h.kit==KITSURA && slot==1)hist.recharge=now+secs(8);
+  if(h.kit==KITSURA && slot==1){
+    if(!hist.recharge)hist.recharge=now+secs(8);
+    if(!h.charges[slot])h.readyAt[slot]=hist.recharge;
+  }
   h.anim=slot?AN_CAST_1+slot-1:AN_BASIC_A+a.sub;h.animTick=now;h.castSlot=slot;
   for(auto& st:h.status)if(st.type==ST_INVISIBLE)st={};
   Vec3 p=m.pos,origin=p+up(.62f*def.height);
@@ -41,6 +44,8 @@ void SimOps::cast(EntityId i,u8 slot){
   Vec3 f=normalize(flat(dir),dirFromYawPitch(m.yaw,0));
   float pow=h.power,reach=skill.range;
   Vec3 goal=p+f*std::min(reach,distXZ(h.aim,p));
+  if((h.kit==BRAKKA && slot==2)||(h.kit==THORNE && slot==3))
+    goal=p+f*clamp(distXZ(h.aim,p),2.3f,reach);
   float gy=w.groundY(goal.x,goal.z,std::max(p.y+3.f,h.aim.y+1));
   goal.y=gy<-8?p.y:gy;
   event(EV_CAST,a,origin,reach,ID_NONE,dir,h.aim);
@@ -60,18 +65,18 @@ void SimOps::cast(EntityId i,u8 slot){
   auto spread=[&](float angle){return rotate(quatYaw(angle),dir);};
   switch(h.kit){
   case BRAKKA:
-    if(!slot)cone(a,origin,f,3,.28f,pow*1.25f);
+    if(!slot)cone(a,origin,f,3,.28f,pow*1.45f);
     if(slot==1)line(a,p+up(.3f),f,14,1.4f,pow*2,1.4f);
     if(slot==2)wall(a,goal,f,8);
     if(slot==3)burst(f*12,.53f,false);
     if(slot==4)burst(goal-p,.9f,true);
     break;
   case NYX:
-    if(!slot)cone(a,origin,f,3,.22f,pow*.87f);
+    if(!slot)cone(a,origin,f,3,.22f,pow*1.05f);
     if(slot==1)burst(f*9,.27f,false);
     if(slot==2)for(int n=-2;n<=2;n++)fire(a,origin,spread(n*.17f)*25,.56f,pow*.48f,.26f);
     if(slot==3){status(a,i,ST_INVISIBLE,2.5f);status(a,i,ST_HASTE,2.5f,.45f);}
-    if(slot==4){h.castUntil=now+secs(1.5f);status(a,i,ST_UNTARGETABLE,1.5f);zone(a,p,9,1.5f,f);}
+    if(slot==4){h.castUntil=now+secs(1.5f);status(a,i,ST_INVISIBLE,1.5f);status(a,i,ST_UNTARGETABLE,1.5f);zone(a,p,9,1.5f,f);}
     break;
   case CINDER9:
     if(!slot){
@@ -83,11 +88,11 @@ void SimOps::cast(EntityId i,u8 slot){
       blast(a,p,5,pow*1.45f);
       area(a,p,5,[&](EntityId j){status(a,j,ST_BURN,3,pow*.24f);status(a,j,ST_SLOW,2,.45f);});
     }
-    if(slot==3){blast(a,p,4,pow*1.2f);zone(from(i,1,1),p,4,2);burst(f*10,.8f,true);}
+    if(slot==3){blast(a,p,4,pow*1.2f);zone(from(i,3,1),p,4,2);burst(f*10,.8f,true);}
     if(slot==4){h.castUntil=now+secs(3);zone(a,origin,1.6f,3,dir);}
     break;
   case ODESSA:
-    if(!slot || slot==1)line(a,origin,dir,reach,slot?.65f:.11f,pow*(slot?2.6f:1.75f),slot?.9f:0);
+    if(!slot || slot==1)line(a,origin,dir,reach,slot?.65f:.11f,pow*(slot?1.9f:1.35f),slot?.9f:0);
     if(slot==2)lob(24,15,0,.2f,0);
     if(slot==3){blast(a,p,2.5f,pow,1.8f);burst(-f*9,.57f,true);}
     if(slot==4)zone(a,goal,5,1.2f,-up(1));
@@ -154,7 +159,7 @@ void SimOps::cast(EntityId i,u8 slot){
     }
     break;
   case PIP:
-    if(!slot)lob(24,12,1.35f,.28f,1.2f);
+    if(!slot)lob(24,12,1.16f,.28f,1.2f);
     if(slot==1)lob(19,18,.7f,.3f,0);
     if(slot==2){blast(a,p,3.5f,pow*1.6f,2.2f,12);burst(f*9,1.1f,true);}
     if(slot==3){if(auto* z=zone(a,goal,13,12))z->hp=pow*4;}
@@ -182,15 +187,19 @@ void SimOps::dashHit(EntityId i,Vec3 start){
   if(now>=h.castUntil || h.mv.dashUntil!=h.castUntil)return;
   auto a=from(i,h.castSlot);
   Vec3 p=h.mv.pos;
-  if(h.kit==BRAKKA && h.castSlot==4 && now+1==h.castUntil)
+  if(h.kit==BRAKKA && h.castSlot==4 && now+1==h.castUntil){
     blast(a,p,7,h.power*5.8f,7,21);
+    // Rebound toward the takeoff side, so the caster can steer clear of the hole.
+    h.mv.vel=-heading(h.mv.dashVel)*11+up(12);
+    h.mv.grounded=0;
+  }
   if(!((h.kit==BRAKKA && h.castSlot==3)||((h.kit==NYX||h.kit==KITSURA)&&h.castSlot==1)))return;
   area(a,lerp(start,p,.5f)+up(.9f),1.35f,[&](EntityId j){
     if(hist.struck.contains(j))return;
     hist.struck.add(j);
-    if(!damage(a,j,h.power*(h.kit==KITSURA?.85f:2.f),true,true))return;
+    if(!damage(a,j,h.power*(h.kit==KITSURA?1.05f:2.4f),true,true))return;
     event(EV_IMPACT,a,body(j).center(),1,j,normalize(p-start));
-    if(h.kit==KITSURA)damage(a,j,h.power*.85f,true,true);
+    if(h.kit==KITSURA)damage(a,j,h.power*1.05f,true,true);
     if(h.kit==BRAKKA && isHero(j) && hist.dragged==ID_NONE)hist.dragged=j;
   });
   if(hist.dragged!=ID_NONE && alive(hist.dragged)){

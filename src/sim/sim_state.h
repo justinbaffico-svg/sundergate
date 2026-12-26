@@ -9,7 +9,7 @@ struct HitSet {
 };
 struct HeroHistory {
   u32 hurtBy[MAX_HEROES]={}, hurt=0, lastBasic=0, offerAt=0, recharge=0, quarryAt=0;
-  u8 tempest=0, burnSlot=0;
+  u8 tempest=0, burnSlot=0, lastHitSlot=0;
   bool saved=false;
   Vec3 safe;
   EntityId dragged=ID_NONE;

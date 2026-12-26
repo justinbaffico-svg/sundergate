@@ -210,3 +210,53 @@ TEST(sim_transitions_titan_and_tiebreak){
   s.tick=secs(1200)-1;s.structures[5].hp=5500;tick(*sim);
   CHECK(s.phase==PH_ENDED && s.winner==BLUE && s.endTick==secs(1200));
 }
+
+TEST(sim_combo_passives_and_charges){
+  auto sim=duel(KITSURA);auto& h=sim->s.heroes[0];
+  auto c=aim(*sim,1);sim->setInput(0,c);tick(*sim,9);
+  CHECK(h.charges[1]==1 && h.passive>=2);
+  sim->setInput(0,{});tick(*sim);
+  sim->setInput(0,aim(*sim,1));tick(*sim);
+  CHECK(h.charges[1]==0 && h.readyAt[1]==1+secs(8));
+  sim->setInput(0,{});tick(*sim,1+secs(8)-sim->s.tick);
+  CHECK(h.charges[1]==1);
+  tick(*sim,secs(8));CHECK(h.charges[1]==2);
+  auto volta=duel(VOLTA);
+  volta->setInput(0,aim(*volta,0));tick(*volta,1+3*secs(.58f));
+  CHECK(active(volta->s.heroes[5],ST_STUN,volta->s.tick));
+  auto brakka=duel(BRAKKA);
+  brakka->setInput(0,aim(*brakka,0));tick(*brakka,1+2*secs(.54f));
+  CHECK(brakka->s.heroes[5].mv.vel.x>5);
+  auto burn=duel(CINDER9);
+  burn->setInput(0,aim(*burn,0));tick(*burn,25);
+  CHECK(burn->s.heroes[0].passive>.3f);
+  burn->setInput(0,{});tick(*burn,50);CHECK(burn->s.heroes[0].passive==0);
+}
+TEST(sim_armor_shield_difficulty_and_backstab){
+  auto measure=[](int difficulty,bool bot,bool behind){
+    auto sim=std::make_unique<Sim>();MatchConfig cfg;cfg.difficulty=difficulty;
+    cfg.slots[0]={NYX,u8(bot)};cfg.slots[5]={ODESSA,0};sim->init(cfg);
+    auto& h=sim->s.heroes[5];h.mv.yaw=behind?0:PI;
+    SimOps op(*sim);op.shield(op.from(5),5,40,5);
+    op.damage(op.from(0),5,110);
+    CHECK(h.shield==0);
+    return h.maxHp-h.hp+40;
+  };
+  CHECK(std::abs(measure(DF_RECRUIT,true,false)-85)<.01f);
+  CHECK(std::abs(measure(DF_NIGHTMARE,true,false)-115)<.01f);
+  CHECK(std::abs(measure(DF_NIGHTMARE,false,false)-100)<.01f);
+  CHECK(std::abs(measure(DF_RECRUIT,false,true)-135)<.01f);
+}
+TEST(sim_locks_and_healing){
+  auto sim=duel(THORNE,BRAKKA,8);
+  SimOps op(*sim);op.respawn(1);
+  auto& ally=sim->s.heroes[1];ally.mv.pos={4,.08f,0};ally.hp*=.5f;
+  auto hp=ally.hp;
+  sim->setInput(0,aim(*sim,0));tick(*sim,7);CHECK(ally.hp>hp);
+  auto& hero=sim->s.heroes[0];
+  SimOps(*sim).status(op.from(5),0,ST_ROOT,1);
+  InputCmd dash=aim(*sim,5);sim->setInput(0,dash);tick(*sim);
+  CHECK(hero.readyAt[5]==0 && !seen(*sim,EV_DASH,0));
+  SimOps(*sim).status(op.from(5),0,ST_STUN,1);
+  sim->setInput(0,aim(*sim,4));tick(*sim);CHECK(!seen(*sim,EV_CAST,0,4));
+}

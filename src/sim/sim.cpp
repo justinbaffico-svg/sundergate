@@ -21,7 +21,7 @@ void Sim::init(const MatchConfig& cfg) {
     op.respawn(i,true);
     in_[i].yaw=h.mv.yaw;in_[i].aim=h.aim;
   }
-  constexpr float xs[]={26,48,72},health[]={5500,7000,9500};
+  constexpr float xs[]={26,48,72},health[]={4350,5400,7350};
   for(int i=0;i<MAX_STRUCTURES;i++){
     auto& x=s.structures[i];x.alive=1;x.team=i<3?BLUE:RED;x.type=i%3;x.vulnerable=x.type==SX_OUTER;
     x.pos={-teamDir(x.team)*xs[x.type],0,0};x.pos.y=std::max(-1.f,world.groundY(x.pos.x,0,4));
@@ -72,9 +72,9 @@ void SimOps::heroStep(EntityId i){
   u16 pressed=input.buttons&~sim.prevButtons_[i];sim.prevButtons_[i]=input.buttons;
   if(now%TICK_HZ==0)xp(i,1.68f);
   offer(i,pressed);
-  for(int k=0;k<SLOT_COUNT;k++)if(now>=h.readyAt[k]&&!h.charges[k])h.charges[k]=1;
+  for(int k=0;k<SLOT_COUNT;k++)if(now>=h.readyAt[k]&&!h.charges[k] && !(k==1 && hist.recharge))h.charges[k]=1;
   if(hist.recharge && now>=hist.recharge){
-    h.charges[1]=2;hist.recharge=0;h.readyAt[1]=now;
+    h.charges[1]++;hist.recharge=h.charges[1]<2?now+secs(8):0;h.readyAt[1]=now;
   }
   if(!h.alive){if(h.respawnAt && now>=h.respawnAt)respawn(i);else return;}
   for(auto& st:h.status){
@@ -88,7 +88,10 @@ void SimOps::heroStep(EntityId i){
   }
   if(now%15==0){
     if(distXZ(m.pos,{-80*teamDir(h.team),0,0})<6)heal(from(i),i,h.maxHp*.14f);
-    if(h.kit==THORNE && m.grounded && w.density(m.pos-up(.25f))>0)heal(from(i),i,h.maxHp*.012f);
+    if(h.kit==THORNE && m.grounded){
+      auto soil=w.raycast(m.pos+up(.25f),-up(1),.65f);
+      if(soil.hit && soil.block<0 && soil.mat!=MT_WOOD && soil.mat!=MT_MASONRY)heal(from(i),i,h.maxHp*.012f);
+    }
     if(has(h,SECOND_WIND)&&now>=hist.hurt+secs(5))heal(from(i),i,h.maxHp*.02f);
     if(h.kit==BRAKKA && m.grounded)for(auto& c:rt.craters)if(c.until>now && distance(m.pos,c.pos)<c.radius+3){
       status(from(i),i,ST_ARMOR,.8f,25);break;
@@ -164,8 +167,12 @@ void Sim::step(){
   op.timeline();
   if(s.phase==PH_PLAYING){
     for(int i=0;i<MAX_HEROES;i++)if(s.heroes[i].isBot)setInput(i,botThink(s,world,i,cfg_.difficulty,memory_[i],rng));
-    for(int i=0;i<MAX_HEROES;i++)op.heroStep(i);
-    op.minions();op.towers();op.titan();op.missiles();op.zones();
+    for(int i=0;i<MAX_HEROES && s.phase==PH_PLAYING;i++)op.heroStep(i);
+    if(s.phase==PH_PLAYING)op.minions();
+    if(s.phase==PH_PLAYING)op.towers();
+    if(s.phase==PH_PLAYING)op.titan();
+    if(s.phase==PH_PLAYING)op.missiles();
+    if(s.phase==PH_PLAYING)op.zones();
   }
   world.step(s.tick);
 }

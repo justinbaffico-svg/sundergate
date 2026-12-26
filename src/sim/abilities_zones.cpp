@@ -39,7 +39,7 @@ void SimOps::pulse(Zone& z,int n){
   z.nextPulse=z.dieTick;
   if(z.slot==SLOT_DASH)return;
   if(z.slot==4 && (z.kit==KITSURA || z.kit==CINDER9 || z.kit==NYX) &&
-     (!h.alive || active(h,ST_STUN,now))){
+     (!h.alive || active(h,ST_STUN,now) || active(h,ST_AIRBORNE,now))){
     z.alive=0;h.castUntil=now;return;
   }
   switch(z.kit){
@@ -55,7 +55,7 @@ void SimOps::pulse(Zone& z,int n){
       break;
     }
     case CINDER9:
-      if(z.slot==1){
+      if(z.slot==1||z.slot==3){
         z.nextPulse=now+12;
         area(a,p,r,[&](EntityId j){damage(a,j,pow*.33f);status(a,j,ST_BURN,.65f,pow*.12f);});
       }else if(z.slot==4){
@@ -122,8 +122,8 @@ void SimOps::pulse(Zone& z,int n){
         z.nextPulse=now+(j==ID_NONE?4:16);
         if(j==ID_NONE)return;
         z.dir=normalize(body(j).center()-muzzle);
-        event(EV_CAST,a,muzzle,r,j,z.dir);
-        fire({z.owner,KIT_NONE,MP_TURRET_SHOT},muzzle,z.dir*27,.66f,pow*.65f,.2f,0,j);
+        event(EV_CAST,{EntityId(ID_TURRET+n),KIT_NONE,MP_TURRET_SHOT},muzzle,r,j,z.dir);
+        fire({z.owner,KIT_NONE,MP_TURRET_SHOT},muzzle,z.dir*27,.66f,pow*.49f,.2f,0,j);
       }
       break;
     case SERAPH:
