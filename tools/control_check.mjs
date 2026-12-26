@@ -115,7 +115,7 @@ try {
     frame(3300);
     return [title, document.querySelector("#hud-announcer-text").textContent];
   });
-  assert.equal(announcements[0], "RING-OUT");
+  assert.deepEqual(announcements, ["RING-OUT", "Hero 0 (2 eliminations)"]);
   console.log("Control checks passed");
 } finally {
   await browser.close();

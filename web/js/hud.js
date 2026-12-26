@@ -21,7 +21,7 @@ import {
 import { formatBindLabel } from "./storage.js";
 
 const STREAK_LABELS = [
-  "", "", "",
+  "", "", "KILL STREAK",
   "KILLING SPREE",
   "RAMPAGE",
   "UNSTOPPABLE",
@@ -800,8 +800,8 @@ export function createHud({
       }
     } else if (ev.type === EventType.STREAK) {
       const hero = hud?.heroes?.[ev.src];
-      const count = Math.min(STREAK_LABELS.length - 1, Math.max(3, Math.round(ev.value || ev.sub || 3)));
-      const label = STREAK_LABELS[count] || "KILLING SPREE";
+      const count = Math.round(ev.value || ev.sub);
+      const label = STREAK_LABELS[Math.min(STREAK_LABELS.length - 1, count)];
       queueAnnouncer(label, hero ? `${hero.name} (${count} eliminations)` : `${count} streak`, hero?.team === Team.RED ? "red" : "blue");
     } else if (ev.type === EventType.STRUCTURE_DOWN) {
       const sIdx = ev.dst >= 200 ? ev.dst - 200 : ev.dst;
