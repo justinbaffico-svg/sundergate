@@ -57,11 +57,12 @@ void setHero(int i, int kit, Vec3 p, float yaw) { Hero& h = L.cur.heroes[i]; h =
 void hits(int kit, int slot, float t, std::initializer_list<int> who, float v = 80) { for (int i : who) at(t, [=] { Vec3 q = L.cur.heroes[i].mv.pos + Vec3{0, 1, 0}; emit(EV_IMPACT, kit, slot, q, {1, .2f, 0}, 0, {}, 0, heroId(i)); emit(EV_DAMAGE, kit, slot, q, {1, 0, 0}, v + float(i) * 7, {}, 0, heroId(i), i == 6); }); }
 
 void ability(int kit, int slot, Vec3 o, float t0) { // what the gameplay lane is expected to emit, near enough
-  Vec3 X{1, 0, 0}, ch = o + Vec3{0, 1.2f, 0}; int cs = L.p.sub; auto castAt = [=](float t, Vec3 p2 = {}, int sub = 0) { at(t0 + t, [=] { emit(EV_CAST, kit, slot, ch, X, 0, p2, 0, ID_NONE, sub); }); };
+  Vec3 X{1, 0, 0}, ch = o + Vec3{0, 1.2f, 0}; int cs = L.p.sub; auto castAt = [=](float t, Vec3 p2 = {}, int sub = 0) { at(t0 + t, [=] { emit(EV_CAST, kit, slot, ch, X, 45, p2, 0, ID_NONE, sub); }); };
+  auto blast = [=](float t, Vec3 p, float r, float cr = 0, int sub = 0) { at(t0 + t, [=] { emit(EV_EXPLOSION, kit, slot, p, {0, 1, 0}, r, {}, 0, ID_NONE, sub); carve(p, cr); }); };
   switch (kit * 10 + slot) {
     case 0: case 10: case 60: case 70: for (int i = 0; i < 3; i++) { castAt(.55f * float(i), {}, cs >= 0 ? cs : i); hits(kit, slot, t0 + .55f * float(i) + .1f, {5}); } if (kit == KITSURA) at(t0 + 1.14f, [=] { shoot(7, 0, 0, ch + X * 1.5f, X * 22.f, 0, .36f); }); break;
     case 1: castAt(0); for (int i = 0; i < 9; i++) at(t0 + .06f * float(i), [=] { carve(o + X * (2.2f + float(i) * 1.5f), 1.2f); }); hits(0, 1, t0 + .3f, {5, 6}); break;
-    case 2: castAt(0); at(t0, [=] { area(0, 2, o + X * 3.6f, X, 4, 8, 3); }); break;
+    case 2: castAt(0); at(t0, [=] { area(0, 2, o + X * 3.6f, X, 4, 0, 3); emit(EV_IMPACT, 0, 2, o + X * 3.6f, X, 4); }); break;
     case 3: castAt(0); at(t0, [=] { L.cur.heroes[0].mv.vel = X * 20.f; }); at(t0 + .6f, [=] { L.cur.heroes[0].mv.vel = {}; emit(EV_IMPACT, 0, 3, L.cur.heroes[0].mv.pos + Vec3{1, 1, 0}, X, 0, {}, 0, heroId(5)); }); break;
     case 4: castAt(0, o + X * 12.f); at(t0 + .1f, [=] { L.cur.heroes[0].mv.vel = {18, 9, 0}; }); at(t0 + .4f, [=] { L.cur.heroes[0].mv.vel = {18, -9, 0}; }); at(t0 + .72f, [=] { Hero& h = L.cur.heroes[0]; h.mv.vel = {}; h.mv.pos.y = 0; boom(0, 4, h.mv.pos, 7, 5); }); break;
     case 11: castAt(0); at(t0, [=] { L.cur.heroes[0].mv.vel = X * 50.f; }); at(t0 + .2f, [=] { L.cur.heroes[0].mv.vel = {}; }); hits(1, 1, t0 + .15f, {5}); break;
@@ -70,22 +71,22 @@ void ability(int kit, int slot, Vec3 o, float t0) { // what the gameplay lane is
     case 14: castAt(0); at(t0, [=] { status(0, ST_UNTARGETABLE, 1.6f); }); for (int i = 0; i < 6; i++) hits(1, 4, t0 + .2f + .2f * float(i), {5 + i % 3}, 150); break;
     case 20: for (int i = 0; i < 12; i++) castAt(.17f * float(i)); hits(2, 0, t0 + .5f, {5}); hits(2, 0, t0 + .7f, {5}); at(t0 + .5f, [=] { status(5, ST_BURN, 2); }); break;
     case 21: castAt(0); at(t0 + .03f, [=] { shoot(2, 1, 0, ch + Vec3{0, 1.2f, 0}, {14, 10, 0}, 20, 3, .4f, 3); }); break;
-    case 22: castAt(0); hits(2, 2, t0 + .12f, {5}); at(t0 + .15f, [=] { status(5, ST_BURN, 2); status(5, ST_SLOW, 2); }); break;
-    case 23: castAt(0); at(t0, [=] { area(2, 3, o, X, 2.2f, 0, 2); L.cur.heroes[0].mv.vel = {15, 8, 0}; }); at(t0 + .35f, [=] { L.cur.heroes[0].mv.vel = {15, -8, 0}; }); at(t0 + .7f, [=] { L.cur.heroes[0].mv.vel = {}; }); break;
+    case 22: castAt(0); blast(0, o, 5); hits(2, 2, t0 + .12f, {5}); at(t0 + .15f, [=] { status(5, ST_BURN, 2); status(5, ST_SLOW, 2); }); break;
+    case 23: castAt(0); blast(0, o, 4); at(t0, [=] { area(2, 3, o, X, 2.2f, 0, 2); L.cur.heroes[0].mv.vel = {15, 8, 0}; }); at(t0 + .35f, [=] { L.cur.heroes[0].mv.vel = {15, -8, 0}; }); at(t0 + .7f, [=] { L.cur.heroes[0].mv.vel = {}; }); break;
     case 24: castAt(0); at(t0 + .15f, [=] { area(2, 4, o, X, 1.6f, 24, 3); }); each = [=](int t) { for (Zone& z : L.cur.zones) if (z.alive && z.kit == 2 && z.slot == 4) { float a = (float(t) * DT - t0 - .15f) / 3; z.dir = dirFromYawPitch(lerp(-.5f, .5f, a), -.09f); if (t % 3 == 0) { float y = lerp(-.5f, .5f, a); carve(o + dirFromYawPitch(y, 0) * 13.f, 1.3f); } } }; break;
     case 30: for (int i = 0; i < 3; i++) { castAt(.5f * float(i)); at(t0 + .5f * float(i), [=] { emit(EV_BEAM, 3, 0, ch + X, X, 0, L.cur.heroes[5].mv.pos + Vec3{0, 1.1f, 0}); }); hits(3, 0, t0 + .5f * float(i), {5}); } break;
     case 31: castAt(0); at(t0 + .06f, [=] { emit(EV_BEAM, 3, 1, ch + X, X, 0, ch + X * 40.f); }); hits(3, 1, t0 + .1f, {5, 6}); break;
-    case 32: castAt(0); at(t0, [=] { shoot(3, 2, 0, ch, {16, 5, 0}, 18, .62f); }); at(t0 + .62f, [=] { area(3, 2, {o.x + 10, 0, 0}, X, 4, 0, 2); }); break;
-    case 33: castAt(0); at(t0, [=] { carve(o, 1.5f); L.cur.heroes[0].mv.vel = {-16, 5, 0}; }); at(t0 + .5f, [=] { L.cur.heroes[0].mv.vel = {}; }); break;
+    case 32: castAt(0); at(t0, [=] { shoot(3, 2, 0, ch, {16, 5, 0}, 18, .62f); }); at(t0 + .62f, [=] { area(3, 2, {o.x + 10, 0, 0}, X, 3, 0, 1).sub = 1; }); at(t0 + 1.62f, [=] { emit(EV_EXPLOSION, 3, 2, {o.x + 10, 0, 0}, {0, 1, 0}, 3, {}, 0, ID_NONE, 1); }); break;
+    case 33: castAt(0); blast(0, o, 2.5f, 1.5f); at(t0, [=] { L.cur.heroes[0].mv.vel = {-16, 5, 0}; }); at(t0 + .5f, [=] { L.cur.heroes[0].mv.vel = {}; }); break;
     case 34: { Vec3 g = o + X * 13.f; castAt(0, g); at(t0, [=] { area(3, 4, g, X, 5, 0, 1.2f); }); at(t0 + 1.2f, [=] { boom(3, 4, g, 5, 4); }); break; }
     case 40: for (int i = 0; i < 4; i++) { castAt(.3f * float(i)); at(t0 + .3f * float(i), [=] { shoot(4, 0, 0, ch, {17, 0, (float(i) - 1.5f) * 1.6f}, 0, .85f); }); } hits(4, 0, t0 + .8f, {5}); break;
-    case 41: castAt(0); hits(4, 1, t0 + .4f, {5}); at(t0 + .4f, [=] { status(5, ST_ROOT, 1.4f); }); break;
+    case 41: castAt(0); at(t0, [=] { emit(EV_BEAM, 4, 1, ch, X, 0, ch + X * 16.f); }); hits(4, 1, t0 + .4f, {5}); at(t0 + .4f, [=] { status(5, ST_ROOT, 1.4f); }); break;
     case 42: castAt(0, o + X * 5.f); at(t0, [=] { area(4, 2, o + X * 5.f, X, 5, 0, 4); }); at(t0 + .6f, [=] { emit(EV_HEAL, 4, 2, o, X, 120, {}, 0, 1); }); break;
-    case 43: castAt(0, o + X * 6.f); at(t0, [=] { area(4, 3, o + X * 6.f, X, 3.5f, 7, 3); }); break;
-    case 44: castAt(0); at(t0, [=] { area(4, 4, o, X, 12, 0, 1.8f); for (int i : {5, 6, 7}) status(i, ST_ROOT, 1.5f); }); break;
+    case 43: castAt(0, o + X * 6.f); at(t0, [=] { area(4, 3, o + X * 6.f, X, 3.5f, 0, 3); emit(EV_IMPACT, 4, 3, o + X * 6.f, X, 3.5f); }); break;
+    case 44: castAt(0); blast(0, o, 12); at(t0, [=] { for (int i : {5, 6, 7}) status(i, ST_ROOT, 1.5f); }); break;
     case 50: for (int i = 0; i < 4; i++) { castAt(.45f * float(i)); at(t0 + .45f * float(i), [=] { Vec3 a = L.cur.heroes[5].mv.pos + Vec3{0, 1.1f, 0}, b = L.cur.heroes[6].mv.pos + Vec3{0, 1.1f, 0}, c = L.cur.heroes[7].mv.pos + Vec3{0, 1.1f, 0}; emit(EV_BEAM, 5, 0, ch + X, X, 0, a); emit(EV_BEAM, 5, 0, a, X, 0, b, 0, ID_NONE, 1); emit(EV_BEAM, 5, 0, b, X, 0, c, 0, ID_NONE, 2); }); } break;
     case 51: castAt(0); at(t0, [=] { shoot(5, 1, 0, ch, {7, 0, 0}, 0, 2.6f, 2.5f); }); break;
-    case 52: castAt(0, o + X * 8.f); at(t0 + .02f, [=] { L.cur.heroes[0].mv.pos = o + X * 8.f; }); break;
+    case 52: castAt(0, o + X * 8.f); blast(0, o, 3.2f); blast(0, o + X * 8.f, 3.2f); at(t0 + .02f, [=] { L.cur.heroes[0].mv.pos = o + X * 8.f; emit(EV_DASH, 5, 2, o, X, 8, o + X * 8.f); }); break;
     case 53: castAt(0); at(t0, [=] { status(0, ST_ATTACK_SPEED, 4); status(0, ST_HASTE, 4); L.cur.heroes[0].mv.vel = X * 3.f; }); break;
     case 54: { Vec3 g = o + X * 10.f; castAt(0, g); at(t0, [=] { area(5, 4, g, X, 9, 0, 3.5f); }); for (int i = 0; i < 6; i++) at(t0 + .35f + .5f * float(i), [=] { float a = float(i) * 2.4f; boom(5, 4, g + Vec3{std::cos(a) * 5, 0, std::sin(a) * 5}, 2, 1.2f); }); break; }
     case 61: castAt(0); at(t0, [=] { shoot(6, 1, 0, ch, {30, 0, 0}, 0, .45f); }); at(t0 + .45f, [=] { shoot(6, 1, 1, ch + X * 13.f, {-26, 0, 0}, 0, .4f); }); hits(6, 1, t0 + .44f, {5}); break;
@@ -95,16 +96,16 @@ void ability(int kit, int slot, Vec3 o, float t0) { // what the gameplay lane is
     case 71: castAt(0); at(t0, [=] { L.cur.heroes[0].mv.vel = X * 38.f; }); at(t0 + .2f, [=] { L.cur.heroes[0].mv.vel = {}; }); hits(7, 1, t0 + .12f, {5}); hits(7, 1, t0 + .22f, {5}); break;
     case 72: castAt(0); at(t0, [=] { status(0, ST_PARRY, 1.4f); }); at(t0 + .3f, [=] { shoot(8, 0, 0, ch + X * 9.f, X * -24.f, 0, .33f); }); at(t0 + .64f, [=] { emit(EV_IMPACT, 7, 2, ch + X, X, 0, {}, 0, 0); shoot(8, 0, 0, ch + X, X * 24.f, 0, .5f); }); break;
     case 73: castAt(0); at(t0, [=] { L.cur.heroes[0].passive = 5; for (int i = 0; i < 3; i++) shoot(7, 3, 0, ch, dirFromYawPitch((float(i) - 1) * .45f, .15f) * 12.f, 0, 1.1f); }); hits(7, 3, t0 + 1.1f, {5}); break;
-    case 74: castAt(0); hits(7, 4, t0 + .35f, {5, 6, 7}, 160); for (int i = 0; i < 4; i++) at(t0 + .15f + .12f * float(i), [=] { carve(o + X * (3 + 2 * float(i)), .9f); }); break;
+    case 74: castAt(0); at(t0, [=] { area(7, 4, o, X, 10, 5, 1.2f); }); for (int i = 1; i <= 9; i++) at(t0 + .133f * float(i), [=] { Vec3 d = dirFromYawPitch(float(i - 5) * (i & 1 ? .14f : -.14f), 0); emit(EV_BEAM, 7, 4, o + Vec3{0, 1, 0}, d, 0, o + d * 10.f + Vec3{0, .5f, 0}, 0, ID_NONE, i); }); hits(7, 4, t0 + .35f, {5, 6, 7}, 160); for (int i = 0; i < 4; i++) at(t0 + .15f + .12f * float(i), [=] { carve(o + X * (3 + 2 * float(i)), .9f); }); break;
     case 80: for (int i = 0; i < 3; i++) { castAt(.6f * float(i)); at(t0 + .6f * float(i), [=] { shoot(8, 0, 0, ch, {18, 4.5f, (float(i) - 1) * 1.5f}, 12, 3, .3f, 1.2f); }); } break;
     case 81: castAt(0); at(t0, [=] { shoot(8, 1, 0, ch, {13, 6, 0}, 18, .72f); }); at(t0 + .72f, [=] { Vec3 g{o.x + 9.5f, .3f, 0}; boom(8, 1, g, 2, 1.6f); for (int i = 0; i < 5; i++) { float a = float(i) * 1.257f; shoot(8, 1, 1, g + Vec3{0, .4f, 0}, {std::cos(a) * 5, 7, std::sin(a) * 5}, 18, 3, .2f, 1); } }); break;
-    case 82: castAt(0); at(t0, [=] { carve(o, 2); L.cur.heroes[0].mv.vel = {9, 13, 0}; }); at(t0 + .5f, [=] { L.cur.heroes[0].mv.vel = {9, -11, 0}; }); at(t0 + 1.05f, [=] { L.cur.heroes[0].mv.vel = {}; }); break;
+    case 82: castAt(0); blast(0, o, 3.5f, 2); at(t0, [=] { L.cur.heroes[0].mv.vel = {9, 13, 0}; }); at(t0 + .5f, [=] { L.cur.heroes[0].mv.vel = {9, -11, 0}; }); at(t0 + 1.05f, [=] { L.cur.heroes[0].mv.vel = {}; }); break;
     case 83: castAt(0); at(t0 + .1f, [=] { area(8, 3, o + X * 2.f, X, 1, 0, 6); }); for (int i = 0; i < 10; i++) at(t0 + .4f + .2f * float(i), [=] { shoot(8, 3, 0, o + Vec3{2.6f, 1.05f, 0}, {30, 0, .4f}, 0, .35f, .1f); emit(EV_CAST, KIT_NONE, MP_TURRET_SHOT, o + Vec3{2.6f, 1.05f, 0}, X, 0, {}, ID_TURRET); }); break;
     case 84: { Vec3 g = o + X * 14.f; castAt(0, g); at(t0, [=] { area(8, 4, g, X, 9, 0, 2.2f); }); at(t0 + 2.2f, [=] { boom(8, 4, g, 9, 7); }); break; }
     case 90: for (int i = 0; i < 4; i++) { castAt(.35f * float(i)); at(t0 + .35f * float(i), [=] { shoot(9, 0, 0, ch, {12, 0, 0}, 0, .7f); }); } each = [](int) { for (Projectile& q : L.cur.projectiles) if (q.alive && q.kit == 9 && q.slot == 0) q.vel = q.vel * 1.05f; }; break;
     case 91: castAt(0); at(t0, [=] { shoot(9, 1, 0, ch, {7.5f, 0, 0}, 0, 1.5f, 3); }); at(t0 + 1.5f, [=] { boom(9, 1, ch + X * 11.f, 3, 0); }); break;
-    case 92: castAt(0); hits(9, 2, t0 + .1f, {5}); break;
-    case 93: { Vec3 g = o + X * 8.f; castAt(0, g); at(t0, [=] { area(9, 3, g, X, 4, 0, 1.1f); status(5, ST_AIRBORNE, 1); L.cur.heroes[5].mv.vel = {0, 2, 0}; }); at(t0 + 1, [=] { L.cur.heroes[5].mv.vel = {0, -4, 0}; }); break; }
+    case 92: castAt(0); blast(0, o, 6); hits(9, 2, t0 + .1f, {5}); break;
+    case 93: { Vec3 g = o + X * 8.f; castAt(0, g); blast(0, g, 4); at(t0, [=] { status(5, ST_AIRBORNE, 1); L.cur.heroes[5].mv.vel = {0, 2, 0}; }); at(t0 + 1, [=] { L.cur.heroes[5].mv.vel = {0, -4, 0}; }); break; }
     case 94: { Vec3 g = o + X * 13.f; castAt(0, g); at(t0, [=] { area(9, 4, g, X, 9, 0, 3.5f); }); for (int i = 0; i < 5; i++) at(t0 + .5f + .5f * float(i), [=] { carve(g, 2 + .6f * float(i)); }); at(t0 + 3.5f, [=] { boom(9, 4, g + Vec3{0, 2, 0}, 6, 0); }); break; }
     default: castAt(0); break;
   }

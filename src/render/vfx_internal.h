@@ -74,7 +74,7 @@ extern const Pal kPal[NUM_HERO_KITS + 1];         ///< [10] = generic fire
 extern const Vec3 kTeamCol[3];
 
 struct ActorLite { Vec3 pos; float yaw = 0, pitch = 0, height = 1.8f, hp = 1, shield = 0, speed = 0, moveYaw = 0; u32 flags = 0, frame = 0; u8 team = NEUTRAL, model = 0, anim = 0; };
-struct ZoneTrack { u16 serial = 0; u8 seen = 0, moved = 0; u32 born = 0, tick = 0; Vec3 first, prev, cur; float acc = 0; float gy0 = 0, lift = 0; };  ///< gy0 = ground at birth: the effect must not sink as it carves
+struct ZoneTrack { u16 serial = 0; u8 seen = 0, moved = 0; u32 born = 0, tick = 0; Vec3 first, prev, cur; float acc = 0; float gy0 = 0, lift = 0; Vec3 lag; };  ///< gy0 = ground at birth: the effect must not sink as it carves
 
 struct Program { GLuint id = 0; GLint vp = -1, cam = -1, right = -1, up = -1, fwd = -1, time = -1, nf = -1, res = -1, depth = -1, noise = -1, sun = -1, sunCol = -1, amb = -1, color = -1, flags = -1; };
 struct StreamBuf { GLuint vao = 0, vbo = 0; size_t cap = 0; };
@@ -121,7 +121,7 @@ struct VfxImpl {
   float ground(Vec3 p, float def) const; u8 edgeFor(u8 team) const { return team == myTeam ? E_ALLY : E_ENEMY; } Vec3 edgeCol(u8 team) const; const ActorLite* actor(EntityId id) const; Vec3 chest(EntityId id, Vec3 def) const; Vec3 muzzle(const ActorLite& a, float fwd = .8f, float side = .35f, float h = .62f) const;
   bool fresh(Vec3 pos, float r, u8 kit);  ///< false when an equal or larger blast just went off here
   // vfx_events.cpp
-  void onEvent(const GameEvent& e, const MatchState& s, int local); void cast(const GameEvent& e, const MatchState& s); void impact(const GameEvent& e); void beam(const GameEvent& e); void explode(Vec3 pos, float r, u8 style, const Pal& pal, u8 team); void nuke(Vec3 pos, float r); u8 styleFor(int kit, int slot) const;
+  void onEvent(const GameEvent& e, const MatchState& s, int local); void cast(const GameEvent& e, const MatchState& s); void impact(const GameEvent& e); void beam(const GameEvent& e); void explode(Vec3 pos, float r, u8 style, const Pal& pal, u8 team); void nuke(Vec3 pos, float r); void explosionEvent(const GameEvent& e); void wallRise(int kit, Vec3 c, Vec3 fd, float width); void overgrowth(Vec3 feet, u8 team, float r); void inversion(Vec3 c, u8 team, float r); void snareTrigger(Vec3 c, float r, u8 team); u8 styleFor(int kit, int slot, int sub = 0) const;
   void sparks(Vec3 pos, Vec3 dir, float n, float speed, float spread, Vec3 col, float size = .05f, float life = .5f, float grav = 14); void dustRing(Vec3 pos, float r, Vec3 col, float n, float alpha = .7f); void puff(Vec3 pos, float r, Vec3 col, float n, float alpha, float life); void chips(Vec3 pos, float r, Vec3 col, float n, float speed, Vec3 heat, float hot); void petals(Vec3 pos, float r, Vec3 a, Vec3 b, float n, float up); void implode(Vec3 pos, float r, Vec3 col, float n, float life, float delay = 0); void hit(Vec3 pos, Vec3 dir, const Pal& p, float s);
   void spikes(Vec3 pos, float r, int n, Vec3 col, Vec3 emi, float inten, float h, u8 meshId = M_SPIKE); void skyBolt(Vec3 pos, float h, const Pal& p, float s);
   // vfx_state.cpp
