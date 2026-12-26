@@ -92,7 +92,7 @@ vec3 blockLocal() {
 #ifdef CUT
   float k = (iHalf.x + iHalf.y + iHalf.z) / 3.; return aBase * iHalf + aOff * k;
 #else
-  float b = min(min(iHalf.x, min(iHalf.y, iHalf.z)) * .22, .07); return aBase * (iHalf - b) + aOff * b;
+  vec3 h = iHalf; float b = min(min(h.x, min(h.y, h.z)) * .22, .07); if (iMisc.x == 8.) { b *= .3; h.y += .03; } return aBase * (h - b) + aOff * b;   // timber courses butt together into one trunk
 #endif
 }
 )"
@@ -136,7 +136,7 @@ void main() {
   // Worn, lighter arrises; dirt gathers low and in the hollows.
   vec3 e = vHalf - abs(vL); float edge = max(min(e.x, e.y), min(max(e.x, e.y), e.z)); edge = 1. - smoothstep(.015, .10, edge + (m.h - .5) * .06);
   if (mat == 7 || mat == 2) { s.alb = mix(s.alb, s.alb * 1.55 + .025, edge * .75); s.alb *= mix(vec3(1.), uEpoch.x + uEpoch.y * vec3(1.05, .82, .62) + uEpoch.z * vec3(.4) + uEpoch.w * vec3(.6, .5, .95), .85);
-    float moss = smoothstep(.45, .8, gn.y + (m.h - .5) * .5) * smoothstep(.40, .56, m0.g + (seed - .5) * .3); s.alb = mix(s.alb, mix(vec3(.05, .085, .018), vec3(.14, .19, .04), m.h), moss * (uEpoch.x + uEpoch.y * .35)); }
+    float mn = texture(uNoise, vP.xz * .16 + vP.y * .07).r, moss = smoothstep(.35, .9, gn.y) * smoothstep(.50, .62, mn + (m.h - .5) * .25 + (seed - .5) * .16) + smoothstep(.55, .75, mn) * smoothstep(-.2, -.9, vL.y / vHalf.y) * .5 * step(abs(gn.y), .5); s.alb = mix(s.alb, mix(vec3(.055, .068, .022), vec3(.150, .165, .055), m.h), sat(moss) * .62 * (uEpoch.x + uEpoch.y * .35)); }
   if (mat == 9) { s.metal = m.mask * .9; s.alb = mix(s.alb, mix(vec3(.75, .52, .24), vec3(.62, .6, .58), step(.5, seed)) * (.6 + .6 * m.h), m.mask * .8); s.rough = mix(s.rough, .25, edge * .6); }
   s.ao = mix(.6, 1., sat(m.h * 1.6)); float pulse = .75 + .25 * sin(uCam.w * 1.3 + seed * 20.);
   if (mat == 3) { s.alb = mix(s.alb, s.alb * 1.8 + .02, edge * .6); s.emi += molten(sat(m.mask * m.mask * smoothstep(.35, .6, m0.r + seed * .2) * .7)) * uHot.w * pulse; }

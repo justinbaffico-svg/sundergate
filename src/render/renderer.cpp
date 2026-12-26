@@ -32,7 +32,7 @@ Vec4 v4(Vec3 v, float w) { return {v.x, v.y, v.z, w}; }
 struct Renderer::Impl {
   Quality q = Q_HIGH; int w = 1, h = 1; bool lost = false, ok = false, needVfxInit = false;
   MaterialLibrary mats; Terrain terrain; Blocks blocks; Actors actors; Atmosphere air; Post post;
-  Program ground, groundZ, block, blockZ, leaf, leafZ, grass, actor, actorZ, ghost, sky; GLuint ubo = 0, shadowTex = 0, shadowFbo[3] = {}; FrameUbo U; Mat4 lightVp[3]; u32 frame = 0;
+  Program ground, groundZ, block, blockZ, leaf, leafZ, grass, actor, actorZ, ghost, sky; GLuint ubo = 0, shadowTex = 0, shadowFbo[3] = {}; FrameUbo U; Mat4 lightVp[3]; u32 frame = 0; bool stale = false, farValid = false;
   // Dynamic resolution
   float scale = 1, avg = 16.6f, hold = 0, ceiling = 1; float calm = 0;
   GLuint query[4] = {}; int qHead = 0, qTail = 0; bool qOpen = false; float gpuMs = 0;
@@ -53,7 +53,7 @@ bool Renderer::Impl::create() {
   glGenTextures(1, &shadowTex); bindTex(U_SHADOW, GL_TEXTURE_2D_ARRAY, shadowTex); glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, q == Q_LOW ? GL_DEPTH_COMPONENT16 : GL_DEPTH_COMPONENT24, t.shadowRes, t.shadowRes, t.cascades);
   glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
   for (int i = 0; i < t.cascades; i++) { glGenFramebuffers(1, &shadowFbo[i]); glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo[i]); glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, shadowTex, 0, i); GLenum none = GL_NONE; glDrawBuffers(1, &none); glReadBuffer(GL_NONE); }
-  if (caps().timer) glGenQueries(4, query); qHead = qTail = 0; qOpen = false; glBindFramebuffer(GL_FRAMEBUFFER, 0); scale = ceiling = 1; hold = 1.5f; checkError("create"); return true;
+  if (caps().timer) glGenQueries(4, query); qHead = qTail = 0; qOpen = false; glBindFramebuffer(GL_FRAMEBUFFER, 0); scale = ceiling = 1; hold = 1.5f; farValid = false; checkError("create"); return true;
 }
 void Renderer::Impl::destroy(bool dead) {
   mats.albedo = dead ? 0 : mats.albedo; mats.detail = dead ? 0 : mats.detail; mats.noise = dead ? 0 : mats.noise; mats.destroy(); terrain.destroy(dead); blocks.destroy(dead); actors.destroy(dead); post.destroy(dead); if (dead) { ubo = shadowTex = 0; for (GLuint& f : shadowFbo) f = 0; for (GLuint& x : query) x = 0; invalidateHelpers(); }
@@ -73,17 +73,18 @@ void Renderer::Impl::adapt(float dt) {
 }
 void Renderer::Impl::cascades(const Camera& c, Vec3 sun) {
   const Tier& t = kTiers[q]; Vec3 up = std::fabs(sun.y) > .95f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}; Mat4 bias; for (int i : {0, 5, 10}) bias.m[i] = .5f; for (int i : {12, 13, 14}) bias.m[i] = .5f; Vec3 fw = normalize(Vec3{c.forward.x, c.forward.y * .4f, c.forward.z});
+  stale = t.cascades > 1 && farValid && (frame & 1);   // the widest cascade refreshes every other frame and keeps its old matrix in between
   for (int i = 0; i < 3; i++) {
-    int k = std::min(i, t.cascades - 1); float R = t.cascadeR[k], tx = 2 * R / float(t.shadowRes); (&U.texel.x)[i] = tx; Vec3 at = c.pos + fw * (R * .78f); at.y = clamp(at.y, -8.f, 12.f);
+    int k = std::min(i, t.cascades - 1); if (stale && k == t.cascades - 1) continue; float R = t.cascadeR[k], tx = 2 * R / float(t.shadowRes); (&U.texel.x)[i] = tx; Vec3 at = c.pos + fw * (R * .78f); at.y = clamp(at.y, -8.f, 12.f);
     // Snap to whole texels in light space so edges never crawl as the camera moves.
     Mat4 v = lookAt({0, 0, 0}, -sun, up); Vec3 l = transformPoint(v, at); l.x = std::floor(l.x / tx) * tx; l.y = std::floor(l.y / tx) * tx; Mat4 p = ortho(l.x - R, l.x + R, l.y - R, l.y + R, -l.z - 110, -l.z + 110); lightVp[i] = p * v; U.shadow[i] = bias * lightVp[i];
   }
-  U.texel.w = 1.f / float(t.shadowRes);
+  farValid = true; U.texel.w = 1.f / float(t.shadowRes);
 }
 void Renderer::Impl::shadowPass(const Frustum&) {
   const Tier& t = kTiers[q]; baselineState(); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.6f, 2.5f); Stats scratch;
   for (int i = 0; i < t.cascades; i++) {
-    // The far cascade only needs refreshing every other frame; it still covers the same snapped area.
+    if (stale && i == t.cascades - 1) continue;
     glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo[i]); glViewport(0, 0, t.shadowRes, t.shadowRes); glClear(GL_DEPTH_BUFFER_BIT); Frustum f; f.from(lightVp[i]); const Mat4& m = lightVp[i];
     groundZ.use(); groundZ.set("uLight", m); terrain.drawGround(groundZ, f, scratch); blockZ.use(); blockZ.set("uLight", m); blocks.draw(blockZ, false, nullptr); if (q > Q_LOW || i == 0) { leafZ.use(); leafZ.set("uLight", m); blocks.draw(leafZ, true, nullptr); } actorZ.use(); actorZ.set("uLight", m); actors.draw(actorZ, Actors::SHADOW, nullptr);
   }

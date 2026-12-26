@@ -13,7 +13,7 @@ void Terrain::makeVao(GLuint& vao, GLuint& vbo, GLuint& ibo) {
   glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, S, (void*)offsetof(TerrainVertex, w1)); glBindVertexArray(0);
 }
 void Terrain::init(Quality q) {
-  int want = q == Q_ULTRA ? 6 : q == Q_HIGH ? 4 : q == Q_MEDIUM ? 1 : 0; if (want != tuftsPerCell_) { tuftsPerCell_ = want; for (Chunk& c : chunks_) c.dirty = true; fresh_ = true; }
+  int want = q == Q_ULTRA ? 6 : q == Q_HIGH ? 4 : q == Q_MEDIUM ? 2 : 0; if (want != tuftsPerCell_) { tuftsPerCell_ = want; for (Chunk& c : chunks_) c.dirty = true; fresh_ = true; }
   // One tuft: blades fanned round the root. x = side, y = height 0..1, z = blade number.
   const int blades = q >= Q_HIGH ? 7 : 5; static float bv[7 * 5 * 3]; static u16 bi[7 * 9]; int nv = 0, ni = 0;
   for (int b = 0; b < blades; b++) { int o = nv / 3; const float pts[5][2] = {{-1, 0}, {1, 0}, {-.72f, .5f}, {.72f, .5f}, {0, 1}}; for (auto& p : pts) { bv[nv++] = p[0]; bv[nv++] = p[1]; bv[nv++] = float(b); } for (int k : {0, 1, 2, 2, 1, 3, 2, 3, 4}) bi[ni++] = u16(o + k); }
@@ -98,10 +98,10 @@ void Terrain::buildScenery() {
     float top = 5.f + 5.f * n + (k == 2 ? 7.f * smoothstep(8, 1, length(Vec3{p.x - 4, 0, p.z + 2})) : 2.5f * smoothstep(9, 3, r)), h = top - p.y, R = 14.5f + lobes + 5 * n;
     float side = R - std::pow(std::max(0.f, h), .85f) * (.62f + .45f * valueNoise({p.x * .22f, 0, p.z * .22f}, 9)) - r; mt = h < 1.3f ? MT_GRASS : h < 2.6f ? MT_DIRT : MT_ROCK; return std::min(h, side * .8f) + n2 * 1.4f; });
   auto ring = [](Vec3 p, u8& mt, float gapA, float gapB) {
-    float r = std::sqrt(p.x * p.x + p.y * p.y), a = std::atan2(p.y, p.x), R = 29; float seg = std::fabs(std::fmod(a + 20.f, .2617994f) - .1309f) * R;    // 24 voussoirs
-    float half = 3.f + (std::fmod(std::floor((a + 20.f) / .2617994f), 3.f) < .5f ? .9f : 0.f); float dr = std::fabs(r - R) - half, dz = std::fabs(p.z) - 2.6f, d = std::max(dr, dz); d = std::max(d, .55f - seg - .0f > 0 ? (.55f - seg) * .55f + std::max(dr, dz) + .35f : d);
-    float band = std::max(std::fabs(r - R - 1.2f) - .5f, std::fabs(std::fabs(p.z) - 2.9f) - .6f); d = std::min(d, band); auto gap = [&](float c, float w) { return (w - std::fabs(wrapAngle(a - c))) * R * .5f + (valueNoise(p * .35f, 5) - .5f) * 5; };
-    d = std::max(d, std::max(gap(gapA, .30f), gap(gapB, .16f))); mt = band < .2f ? MT_CRYSTAL : MT_ROCK; return -(d + (valueNoise(p * .6f, 6) - .5f) * .7f); };
+    float r = std::sqrt(p.x * p.x + p.y * p.y), a = std::atan2(p.y, p.x), R = 28; float seg = std::fabs(std::fmod(a + 20.f, .2617994f) - .1309f) * R;    // 24 voussoirs
+    float half = 3.6f + (std::fmod(std::floor((a + 20.f) / .2617994f), 3.f) < .5f ? 1.1f : 0.f); float dr = std::fabs(r - R) - half, dz = std::fabs(p.z) - 3.f, d = std::max(dr, dz); d = std::max(d, .55f - seg - .0f > 0 ? (.55f - seg) * .55f + std::max(dr, dz) + .35f : d);
+    float band = std::max(std::fabs(r - R - 1.2f) - .5f, std::fabs(std::fabs(p.z) - 3.4f) - .7f); d = std::min(d, band); auto gap = [&](float c, float w) { return (w - std::fabs(wrapAngle(a - c))) * R * .5f + (valueNoise(p * .35f, 5) - .5f) * 5; };
+    d = std::max(d, std::max(gap(gapA, .30f), gap(gapB, .16f))); mt = band < .2f ? MT_CRYSTAL : MT_ROCK; return -(d + (valueNoise(p * .45f, 6) - .5f) * .45f); };
   build(far_[3], 70, 70, 12, [ring](Vec3 p, u8& mt) { return ring(p, mt, .95f, 3.9f); });
   build(far_[4], 24, 24, 24, [](Vec3 p, u8& mt) { float n = valueNoise(p * .2f, 71) - .5f; mt = MT_CRYSTAL; float a = std::fabs(p.x) + std::fabs(p.z) * 1.2f + std::fabs(p.y) * .42f; return 4.2f + 3 * n - a * .8f; });  // Ascension shard
 }
@@ -109,7 +109,7 @@ void Terrain::drawScenery(Program& p, const Frustum& f, Vec3 eye, float time, co
   struct Place { u8 mesh; Vec3 pos; float scale, yaw, bob; };
   static const Place L[] = {
     {3, {205, 26, 6}, 2.1f, PI / 2, .3f}, {3, {-205, 26, -6}, 2.1f, -PI / 2, .3f},
-    {2, {128, 6, 62}, 1.7f, .4f, 1.1f}, {0, {-118, -4, -66}, 1.9f, 2.f, 1.3f}, {1, {40, -12, -78}, 1.35f, 1.f, .9f}, {0, {-36, 4, 84}, 1.5f, 3.f, 1.f}, {2, {-140, 14, 72}, 2.2f, 5.f, 1.4f}, {1, {132, -14, -74}, 1.8f, .2f, 1.2f},
+    {2, {138, 2, 74}, 1.5f, .4f, 1.1f}, {0, {-128, -8, -82}, 1.6f, 2.f, 1.3f}, {1, {44, -16, -96}, 1.3f, 1.f, .9f}, {0, {-40, 0, 104}, 1.4f, 3.f, 1.f}, {2, {-140, 14, 72}, 2.2f, 5.f, 1.4f}, {1, {132, -14, -74}, 1.8f, .2f, 1.2f},
     {0, {70, 22, 118}, 1.7f, 1.4f, 1.2f}, {2, {-64, 18, -122}, 2.0f, 4.f, 1.f}, {1, {10, 34, -168}, 2.8f, 2.7f, 1.6f}, {0, {-8, 26, 176}, 3.0f, .8f, 1.6f}, {2, {176, 40, -140}, 2.6f, 3.3f, 1.8f}, {0, {-186, 44, 138}, 2.4f, 5.5f, 1.8f},
     {1, {96, -26, 40}, .55f, 2.2f, .7f}, {0, {-92, -24, -40}, .5f, 1.2f, .7f}, {0, {24, -24, 44}, .42f, .2f, .6f}, {2, {-22, -26, -44}, .45f, 4.4f, .6f}};
   int n = std::min(budget, int(sizeof L / sizeof *L));
@@ -154,17 +154,19 @@ void main() {
   // Rock: sediment bands that wander with the cliff, tinted by epoch.
   float rk = k[2] + k[1] * .35; if (rk > 0.) {
     float band = texture(uNoise, vec2(vT.y * .055 + m1.r * .035, .37)).r, fine = texture(uNoise, vec2(vT.y * .31 + m1.g * .05, .71)).g;
-    vec3 tint = mix(vec3(.74, .78, .92), vec3(1.30, 1.00, .72), smoothstep(.38, .62, band)) * mix(.74, 1.2, smoothstep(.36, .6, fine));
+    vec3 tint = mix(vec3(.74, .78, .92), vec3(1.30, 1.00, .72), smoothstep(.38, .62, band)) * mix(.88, 1.10, smoothstep(.36, .6, fine));
     tint *= uEpoch.x + uEpoch.y * vec3(1.12, .84, .64) + uEpoch.z * vec3(.42, .34, .33) + uEpoch.w * vec3(.44, .38, .74); s.alb *= mix(vec3(1.), tint, rk * (1. - .6 * flat_)); }
   float pulse = .75 + .25 * sin(uCam.w * 1.3 + m0.b * 14.), vein = smoothstep(.46, .60, m0.r);
   if (k[3] > 0.) { float c = (a == 3 ? A.mask * ka : 0.) + (b == 3 && b != a ? B.mask * kb : 0.); s.emi += molten(sat(c * c * (.25 + .75 * vein)) * .8) * uHot.w * pulse * k[3]; }
   if (uEpoch.y > .01 && k[3] < .5) { float c = textureGrad(uMatB, vec3(vT.xz * .11, 3.), dx.xz * .11, dy.xz * .11).w; float g = c * c * smoothstep(.53, .64, m0.r) * bw.y * step(.2, n.y); s.alb *= 1. - g * .8; s.emi += molten(g * .75) * uHot.w * uEpoch.y * pulse; }
   float gl = k[4] + k[5]; if (gl > 0.) {   // Crystal and void glass: light held under the surface
+    s.alb *= mix(1., .34, k[4]);
     vec3 rd = refract(-v, s.n, .66); vec2 q = vT.xz + rd.xz / (abs(rd.y) + .3) * 1.7; vec4 in1 = texture(uNoise, q * .045 + uCam.w * .004), in2 = texture(uNoise, q * .16 - uCam.w * .006);
     float fr = pow5(1. - sat(dot(s.n, v))), mask = (a == 4 || a == 5 ? A.mask * ka : 0.) + ((b == 4 || b == 5) && b != a ? B.mask * kb : 0.); vec3 lit = mix(vec3(.85, .12, .95), vec3(.15, .55, 1.25), smoothstep(.40, .60, in1.g));
     s.emi += lit * (pow(sat(in1.r * 1.5 - .42), 3.) * 1.1 + pow(sat(in2.r * 1.5 - .5), 3.) * .7) * mix(.55, .5, k[4]) * gl + lit * mask * mask * (1.1 * pulse) * gl + lit * fr * .25 * gl; s.metal = .0; }
   if (heat > .004) {   // Scorch first, then crust splitting over molten ground
-    float x = heat + (m1.b - .5) * .25; s.alb *= mix(1., .14, smoothstep(.0, .35, x)); s.rough = mix(s.rough, .55, heat); float t = sat((x * 1.55 - h * .75) * 1.15); s.emi += molten(t) * smoothstep(.05, .4, heat); }
+    float cr = textureGrad(uMatB, vec3(vT.xz * .16 + vT.y * .05, 3.), dx.xz * .16, dy.xz * .16).w, x = heat * heat, pool = sat(heat * 1.1 - .62 + (.62 - ao) * .5 + (m1.r - .5) * 2.2 + (texture(uNoise, vT.xz * .21 + vT.y * .1).b - .6) * .8); s.alb *= mix(1., .16, smoothstep(.0, .30, heat)); s.rough = mix(s.rough, .5, heat);
+    s.emi += (molten(sat(cr * (.2 + x * .7))) * .7 + molten(sat(pool * (1.2 - .5 * h))) * .50) * smoothstep(.03, .5, heat); }
   s.emi += uHot.rgb * uMisc.x * pow(sat(m1.b * 1.6 - .55), 4.) * 2.; s.rough = clamp(s.rough, .06, 1.);
   oCol = vec4(fogged(shade(s), vP), 1.);
 }
@@ -176,7 +178,7 @@ void main() {
   float seed = aN.w * 97.3, d = distance(uCam.xyz, aPos), keep = 1. - smoothstep(uRange * .35, uRange, d); vKind = aM.y;
   if (hash1(seed + aM.z) > keep + .02) { gl_Position = vec4(2., 2., 2., 1.); vP = aPos; vN = vec3(0., 1., 0.); vC = vec4(0.); vH = 0.; return; }
   vec3 n = normalize(aN.xyz); float b = aV.z, r1 = hash1(seed + b * 7.1), r2 = hash1(seed * 1.7 + b * 3.3), ang = r1 * 6.283 + b * 2.4, size = aM.x / 255.; vec2 dir = vec2(cos(ang), sin(ang));
-  float tall = (.20 + .46 * size) * (.65 + .6 * r2), wide = .021 + .014 * r2, lean = .28 + .5 * r1; if (vKind == 1.) { tall *= .85; wide *= .7; lean *= 1.4; } if (vKind == 2.) { tall = (.15 + .5 * r2) * (.6 + size); wide = .06 + .05 * r1; lean = .35 * r1; }
+  float tall = (.16 + .38 * size) * (.65 + .6 * r2), wide = .016 + .012 * r2, lean = .28 + .5 * r1; if (vKind == 1.) { tall *= .85; wide *= .7; lean *= 1.4; } if (vKind == 2.) { tall = (.15 + .5 * r2) * (.6 + size); wide = .06 + .05 * r1; lean = .35 * r1; }
   wide *= 1. + d * .035; float t = aV.y; vec2 root = dir * (.05 + .16 * r2); vec3 p = aPos; p.xz += root; p.y -= (n.x * root.x + n.z * root.y) / n.y;
   float gust = texture(uNoise, p.xz * .018 - uCam.w * vec2(.05, .03)).r - .42; vec2 wind = vec2(.85, .5) * (gust * 1.1 + .10 * sin(uCam.w * 3.1 + seed)) * uSunCol.w; if (vKind == 2.) wind = vec2(0.);
   vec2 away = aPos.xz - uFocus.xz; float push = sat(1. - length(away) / 1.1) * step(abs(aPos.y - uFocus.y), 1.); wind += normalize(away + .001) * push * 1.3;
@@ -188,10 +190,10 @@ void main() {
 const char* Terrain::kGrassFs = R"(
 in vec3 vP; in vec3 vN; in vec4 vC; in float vH; flat in float vKind; layout(location=0) out vec4 oCol;
 void main() {
-  Surf s; s.p = vP; s.n = normalize(vN); s.metal = 0.; s.rough = .62; s.emi = vec3(0.); s.ao = vC.z * mix(.35, 1., vH); s.thin = .9 * vH;
+  Surf s; s.p = vP; s.n = normalize(vN); s.metal = 0.; s.rough = .85; s.emi = vec3(0.); s.ao = vC.z * mix(.30, .92, vH); s.thin = .55 * vH;
   if (vKind == 2.) { s.alb = vec3(.32, .14, .6); s.rough = .12; s.thin = 0.; s.emi = mix(vec3(.9, .15, 1.1), vec3(.2, .7, 1.6), vC.x) * (.15 + vH * vH * 1.4); s.n = normalize(vN + .4 * cross(dFdx(vP), dFdy(vP)) / (length(cross(dFdx(vP), dFdy(vP))) + 1e-6)); }
   else {
-    float m = texture(uNoise, vP.xz * .013).g; vec3 root = vec3(.030, .068, .012), tip = mix(vec3(.17, .30, .045), vec3(.36, .36, .085), vC.x * .8); s.alb = mix(root, tip, vH * vH * .7 + vH * .3) * mix(vec3(.80, .92, .75), vec3(1.22, 1.08, .82), smoothstep(.35, .65, m));
+    float m = texture(uNoise, vP.xz * .013).g; vec3 root = vec3(.030, .068, .012), tip = mix(vec3(.125, .245, .035), vec3(.270, .310, .060), vC.x * .8); s.alb = mix(root, tip, vH * vH * .7 + vH * .3) * mix(vec3(.80, .92, .75), vec3(1.22, 1.08, .82), smoothstep(.35, .65, m));
     s.alb = mix(s.alb, vec3(lum(s.alb)) * uGrass.rgb * 2.2, uGrass.w);
     // One tuft in twenty flowers.
     if (vKind == 0. && vC.x > .955 && vC.y > .5) s.alb = mix(s.alb, vC.x > .975 ? vec3(.85, .62, .95) : vec3(1., .82, .28), smoothstep(.62, .8, vH) * (1. - uGrass.w));
