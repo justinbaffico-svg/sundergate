@@ -22,8 +22,9 @@ public:
   bool loadModel(int modelId, const u8* glb, size_t len);  ///< missing models draw as a decent procedural stand-in
   void render(const FrameInput& f, Vfx& vfx);
   void resetWorld();                          ///< new match: drop every terrain chunk mesh
-  struct Stats { int drawCalls = 0, triangles = 0, chunksMeshed = 0; float meshMs = 0; } stats;
+  struct Stats { int drawCalls = 0, triangles = 0, chunksMeshed = 0; float meshMs = 0, cpuMs = 0, gpuMs = 0, scale = 1; } stats;  ///< gpuMs is 0 without timer queries; scale = internal / output resolution
+  struct Impl;
 private:
-  struct Impl; Impl* d = nullptr;
+  Impl* d = nullptr;
 };
 }  // namespace sg
