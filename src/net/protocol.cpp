@@ -133,8 +133,8 @@ template<class IO, class State> void schema(IO& io, State& s, int owner) {
     auto& [kit,team,bot,alive,anim,at,mv,aim,hp,maxHp,shield,speed,power,armor,attackSpeed,
            level,xp,xpNext,ready,cd,charges,status,passive,cast,slot,combo,aug,count,offer,
            queued,respawn,lastHit,lastHitTick,k,d,a,outs,streak,dmg,taken,healed,terrain,seq] = h;
-    auto& [pos,vel,yaw,pitch,ground,jumps,dash,dashVel,coyote] = mv;
-    io(kit,team,bot,alive); io(anim,at); io(pos); io(vel); io.angle(yaw); io.angle(pitch);
+
+    io(kit,team,bot,alive); io(anim,at); io(mv.pos); io(mv.vel); io.angle(mv.yaw); io.angle(mv.pitch);
     io(hp); io(maxHp,shield); io(level); io(cast,slot); io(respawn);
     io(k,d,a,outs,streak); io(dmg,healed,terrain);
     for (auto& st : status) {
@@ -142,7 +142,15 @@ template<class IO, class State> void schema(IO& io, State& s, int owner) {
       io(type,mag,until);
     }
     if (i == owner) {
-      io(ground,jumps,coyote); io(dash,dashVel); io(speed,attackSpeed); io(xp,xpNext);
+      // Both the base and the shared movement implementation are buildable.
+      if constexpr (requires { mv.jumpUntil; }) {
+        auto& [pos,vel,yaw,pitch,ground,jumps,dash,dashVel,coyote,until,jumpHeld,dashHeld] = mv;
+        io(ground,jumps,coyote,until,jumpHeld,dashHeld); io(dash,dashVel);
+      } else {
+        auto& [pos,vel,yaw,pitch,ground,jumps,dash,dashVel,coyote] = mv;
+        io(ground,jumps,coyote); io(dash,dashVel);
+      }
+      io(speed,attackSpeed); io(xp,xpNext);
       io(ready); io(cd,charges); io(passive); io(aug,count,offer,queued); io(seq);
     }
   }, 4);

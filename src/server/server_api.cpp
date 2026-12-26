@@ -21,7 +21,7 @@ struct Player {
 
   void input(const Input& in, u32 tick) {
     received = in.cmd.seq;
-    if (in.ack > ack && in.ack <= tick) ack = in.ack;
+    if (in.ack > ack && in.ack >= lastJoin && in.ack <= tick) ack = in.ack;
     if (in.resync && !save && tick - lastJoin >= TICK_HZ) join = true;
     lastInput = tick;
     // Bound jitter latency. Drain redundant holds before dropping button edges.
@@ -161,3 +161,6 @@ EMSCRIPTEN_KEEPALIVE u32 srv_tick() { return server ? server->sim.s.tick : 0; }
 EMSCRIPTEN_KEEPALIVE u32 srv_hash() { return server ? server->sim.world.hash() : 0; }
 EMSCRIPTEN_KEEPALIVE int srv_kit(int i) { return server && valid(i) ? server->sim.s.heroes[i].kit : -1; }
 }
+#ifndef __EMSCRIPTEN__
+const sg::Sim& sg::serverForTest() { return server->sim; }
+#endif

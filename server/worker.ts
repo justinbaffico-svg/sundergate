@@ -120,7 +120,7 @@ export class Room {
   private peers = new Map<WebSocket,Peer>();
   private game?: Server;
   private starting = false;
-  private ticks?: ReturnType<typeof setInterval>;
+  private ticks?: ReturnType<typeof setTimeout>;
   private housekeeping?: ReturnType<typeof setInterval>;
 
   constructor(private ctx: DurableObjectState, private env: Env) {}
@@ -175,7 +175,7 @@ export class Room {
     if (now-this.born < ttl && (!this.empty || now-this.empty < 60000)) return;
     for (const ws of this.peers.keys()) disconnect(ws,"Room expired");
     this.peers.clear(); this.players = []; this.game = undefined;
-    clearInterval(this.ticks); clearInterval(this.housekeeping);
+    clearTimeout(this.ticks); clearInterval(this.housekeeping);
     const code = this.code; this.code = "";
     this.ctx.waitUntil(registry(this.env).fetch("https://internal/release/"+code).then(()=>{}));
   }
@@ -203,7 +203,7 @@ export class Room {
         clean += ch;
       }
       p = {id:crypto.randomUUID(),token:crypto.randomUUID(),name:clean || "Player",slot,
-        kit:this.game?._srv_kit(slot) ?? -1,ready:false,loaded:false,left:0};
+        kit:this.state === "playing" ? this.game!._srv_kit(slot) : -1,ready:false,loaded:false,left:0};
       this.players.push(p);
     }
     this.empty = 0; this.host ||= p.id;
@@ -240,7 +240,7 @@ export class Room {
     if (m?.t === "ping" && Number.isFinite(m.c)) return send(ws,{t:"pong",c:m.c});
     if (m?.t === "emote" && (integer(m.e,0,255) || (typeof m.e === "string" && m.e.length <= 24)))
       return this.broadcast({t:"emote",id:p.id,e:m.e});
-    if (m?.t === "loaded" && this.game && !p.loaded) {
+    if (m?.t === "loaded" && this.state !== "lobby" && this.game && !p.loaded) {
       p.loaded = true; peer.last = now; this.game._srv_human(p.slot,1);
       if (this.state === "ended") this.frame(this.game,p);
       else this.schedule();
@@ -299,12 +299,24 @@ export class Room {
   }
   private schedule() {
     const active = this.state === "playing" && this.players.some(p=>p.loaded);
-    if (!active) { clearInterval(this.ticks); this.ticks = undefined; }
-    else if (!this.ticks) this.ticks = setInterval(() => {
+    if (!active) { clearTimeout(this.ticks); this.ticks = undefined; }
+    else if (!this.ticks) {
+      // Anchor to a deadline to avoid compounding workerd timer slop. Date.now
+      // advances only between callbacks. Never run two steps in one callback.
+      const period = 1000/30;
+      let deadline = Date.now()+period;
+      const advance = () => {
       const g = this.game!;
       const ended = g._srv_step();
       for (const p of this.players) if (p.loaded) this.frame(g,p);
       if (ended) { this.state = "ended"; this.schedule(); this.lobby(); }
-    },1000/30);
+        else {
+          const now = Date.now();
+          deadline = Math.max(now+period/2,deadline+period);
+          this.ticks = setTimeout(advance,deadline-now);
+        }
+      };
+      this.ticks = setTimeout(advance,period);
+    }
   }
 }

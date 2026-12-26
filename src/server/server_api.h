@@ -14,3 +14,9 @@ sg::u32 srv_tick();
 sg::u32 srv_hash();
 int srv_kit(int slot);
 }
+#ifndef __EMSCRIPTEN__
+namespace sg {
+class Sim;
+const Sim& serverForTest();
+}
+#endif
