@@ -187,7 +187,8 @@ void World::Impl::transition(u32 old,u32 time){
         checksum^=cellHash(i,edit[i],den[i],mat[i],heat[i]);
         edit[i]={};active[i/32]&=~(1u<<(i%32));
       }
-      if(den[i] || heat[i])set(i,0,mat[i],0);
+      if(den[i] || heat[i])set(i,0,MT_ROCK,0);
+      else mat[i]=MT_ROCK;
     }
   if(time<Rebuild){
     for(int i=0;i<int(blocks.size());i++){

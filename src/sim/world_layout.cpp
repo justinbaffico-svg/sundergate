@@ -12,8 +12,8 @@ float oval(float x,float z,float a,float b) {
   return (1-std::sqrt(x*x/(a*a)+z*z/(b*b)))*std::min(a,b);
 }
 // The same promontories survive at different depths as the lane tears apart.
-struct Spur {float x,z;};
-constexpr Spur spurs[]={{10,16},{26,-16},{42,16},{59,-16},{73,16}};
+struct Spur {float x,z,width,depth,skew;};
+constexpr Spur spurs[]={{12,15,6.6f,4.8f,.49f},{26,-17,5.6f,5,-.23f},{40,16,8.4f,4.1f,-.45f},{60,-15,7.8f,4.3f,.48f},{73,16,5.4f,5.5f,-.35f}};
 void sculpt(Layout& l,int ep,u32 seed) {
   for(int k=0;k<GNZ;k++) for(int i=0;i<GNX;i++){
     float x=std::abs(i-110)*CELL,z=(k-35)*CELL,a=std::fabs(z);
@@ -23,32 +23,41 @@ void sculpt(Layout& l,int ep,u32 seed) {
     float free=smoothstep(3,7,std::max(pad,a));
     float rim=12.7f+1.5f*n+.52f*f,edge=rim-a,ledge=-100,neck=-100;
     for(auto s:spurs) {
-      float dx=std::fabs(s.x-x),dz=std::fabs(s.z-z);
-      ledge=std::max(ledge,oval(dx,dz,6.3f,4.6f));
-      neck=std::max(neck,std::min(2.5f-dx,8.f-dz));
+      float dx=x-s.x,dz=z-s.z;
+      ledge=std::max(ledge,oval(dx+s.skew*dz,dz,s.width,s.depth));
+      float along=std::copysign(1.f,s.z)*z;
+      neck=std::max(neck,std::min({2.5f-std::fabs(dx),along-1,std::fabs(s.z)-along}));
     }
     float top=(.52f*n+.13f*f+.38f*smoothstep(5,13,a))*free;
     float depth=4+2.4f*n+1.25f*f+2.2f*std::fabs(ridge(x*.24f,z*.21f,seed+2));
     float platform=oval(x-76,z,11,12);
     u8 turf=MT_GRASS,stone=MT_ROCK;
     if(ep==0){
-      edge=std::max(edge,ledge+1.8f+n);
+      edge=std::max(edge,ledge+1.3f+1.6f*n+.6f*f);
+      // Worn central track, split pavers at the gatehouses and tower aprons.
+      if(a<1.45f+.7f*n+.5f*f)turf=MT_DIRT;
+      if((pad<2.65f && a<2.9f) || (x>67 && a<4.1f+n))turf=MT_MASONRY;
       depth+=2.4f*smoothstep(1,10,edge);
     }else if(ep==1){
       float island=oval(x,z,5,9);
-      for(float c:{14,26,38,48,60}) island=std::max(island,oval(x-c,z,5.4f,9.8f));
+      for(float c:{14,26,38,48,60}){
+        float taper=c==26 || c==48?11.f:8.8f;
+        island=std::max(island,oval(x-c+n*.48f,z+.85f*n,5.4f,taper));
+      }
       edge=std::max({island+.68f*n,ledge+.55f*f,3.35f-a,neck});
-      bool bridge=island<.6f && ledge<.5f;
+      bool bridge=island<.6f && ledge<.5f && platform<.5f;
       if(bridge){depth=1.65f;top=0;}
       else top*=smoothstep(-.2f,2,std::max(island,ledge));
-      turf=bridge?MT_MASONRY:MT_SAND;
+      turf=bridge || a<1.2f+n*.25f?MT_MASONRY:MT_SAND;
+      if(!bridge && a>4 && std::fabs(n+.25f*f)<.047f)turf=MT_CRYSTAL;
     }else if(ep==2){
       float pit=oval(x,z,7,5.4f);
       edge=std::min(std::max(9.8f-a+1.4f*n,oval(x,z,17,14)), -pit+.4f*f);
       top+=.48f*free*smoothstep(-4,0,pit);
       depth+=2.3f;
       stone=turf=MT_BASALT;
-      if(f>.63f && a>5) turf=MT_CRYSTAL;
+      if((std::fabs(n+.2f*f)<.064f && a>5) || std::fabs(pit+1.f+.25f*f)<.43f)turf=MT_CRYSTAL;
+      if(std::fabs(pit+3.f)<.6f || (x>9 && a<1.3f+.45f*n))turf=MT_ROCK;
     }else{
       float facet=std::fabs(std::fmod(x+6,12.f)-6);
       edge=6.4f+.6f*facet-a;
@@ -56,6 +65,8 @@ void sculpt(Layout& l,int ep,u32 seed) {
       top=.16f*free*n;
       depth=2+.43f*facet+1.8f*n;
       turf=MT_VOIDGLASS;stone=MT_CRYSTAL;
+      if(std::fabs(a-3.1f)<.36f || (facet<.45f && a>3))turf=MT_METAL;
+      if(a<1.15f && facet+a<1.55f)turf=MT_CRYSTAL;
     }
     edge=std::max(std::min(edge,82-x),platform);
     top*=1-smoothstep(63,70,x);
@@ -84,7 +95,10 @@ void Layout::build(int ep,u32 seed) {
       for(int j=23;j>=16;j--){
         float y=(j-20)*CELL;
         float v=sample(den.data(),{x,y,z});
-        if(v>=0) return y+v*CELL/(v-sample(den.data(),{x,y+CELL,z})+.0001f);
+        if(v>=0){
+          float surface=y+v*CELL/(v-sample(den.data(),{x,y+CELL,z})+.0001f);
+          return sample(den.data(),{x,surface-.35f,z})>0?surface:Rift;
+        }
       }
       return Rift;
     };
@@ -169,24 +183,43 @@ void Layout::build(int ep,u32 seed) {
         }
       }
     };
-    arch(78,0,7,10);arch(68,0,6,8);arch(48,0,5.9f,7);arch(26,0,5.9f,6);
+    arch(76,0,7,10);
+    if(ep<=1)arch(68,0,6,8);
+    arch(51.5f,0,5.9f,7);
+    if(ep!=3)arch(22.5f,0,5.9f,6);
     for(int s:{-1,1}){
       wall(69,9*s,7,4);wall(79,8.6f*s,5,5);
       wall(15,5.35f*s,5,4);wall(36,5.6f*s,5,4);
       wall(54,4.7f*s,5,5);
-      wall(30,3.6f*s,3,4,true);
-      wall(62,-4.8f+8*(s==1),3,4,true);
+      wall(30,s<0?-5.8f:3.6f,3,4,true);
+      wall(62,s<0?-5.2f:3.2f,3,4,true);
       if(ep==0){
         for(float x:{5,19,34,51,63,76})grove(x+rng.range(-1,1),s*rng.range(9.3f,11.2f));
         wall(3,8*s,10,4);wall(22,9*s,9,5);wall(41,9*s,6,3);wall(55,9*s,8,4);
       }else if(ep==2 || ep==3){
         for(float x:{13,23,35,46,53,62,72,81})cluster(x,s*(ep==2?8.4f:7.f),7,rng.range(3,9));
-        for(float x:{4,18,30,42,58,67,79})cluster(x,s*rng.range(15,21),6,rng.range(5,13),true);
+        if(ep==3){
+          for(float x:{4,18,30,42,58,67,79})cluster(x,s*rng.range(15,21),6,rng.range(5,11),true);
+        }else{
+          // Molten curtains descend from the outer basalt shelf.
+          for(float x:{10,32,58,75})for(int j=0;j<4;j++){
+            float a=x+j*.68f,z=8;
+            while(z<14 && floor(a,s*z)>-2)z+=.4f;
+            z-=.6f;
+            float y=floor(a,s*z);
+            if(y<-2)continue;
+            int end=piece({a,y-.16f,s*z},{.43f,.36f,.52f},MT_CRYSTAL,0,-1);
+            int layers=3+rng.below(5);
+            for(int k=0;k<layers;k++)end=piece({a,y-1.f-1.53f*k,s*(z+.56f+k*.09f)},
+              {.35f,.77f,.29f},MT_CRYSTAL,2,end);
+          }
+        }
       }
     }
     if(ep==0 || ep==1){
       for(auto p:spurs){
-        arch(p.x,p.z,2.8f,4);
+        if(p.x!=40 && p.x!=73)arch(p.x,p.z,2.8f,4);
+        else wall(p.x-3,p.z-1,4,6,true);
         grove(p.x+3,p.z);
         wall(p.x-3,p.z+std::copysign(3.f,p.z),6,4);
         if(ep==1){
