@@ -22,6 +22,13 @@ if(EMSCRIPTEN)
     -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sFULL_ES3=0 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=1048576
     -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPU8,UTF8ToString -sEXPORTED_FUNCTIONS=_malloc,_free
     --preload-file ${CMAKE_SOURCE_DIR}/assets/runtime@/assets)
+  # VFX lab: cmake --build build-web --target vfx_lab, see tools/vfx_lab_shot.mjs
+  file(GLOB VFX_SRC CONFIGURE_DEPENDS src/render/vfx*.cpp)
+  add_executable(vfx_lab EXCLUDE_FROM_ALL tools/vfx_lab.cpp ${VFX_SRC})
+  target_link_libraries(vfx_lab sg_sim)
+  target_compile_options(vfx_lab PRIVATE -O3 -msimd128)
+  target_link_options(vfx_lab PRIVATE -O3 -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createLab -sENVIRONMENT=web -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=1048576 -sEXPORTED_RUNTIME_METHODS=ccall,HEAPU8 -sEXPORTED_FUNCTIONS=_malloc,_free)
   file(GLOB SERVER_SRC CONFIGURE_DEPENDS src/server/*.cpp)
   add_executable(sg_server ${SERVER_SRC})
   target_link_libraries(sg_server sg_sim)
