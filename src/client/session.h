@@ -17,6 +17,7 @@ public:
   virtual World& world() = 0;
   std::vector<GameEvent> events;                            ///< appended by update(), cleared by the client each frame
   virtual void setPaused(bool) {}                           ///< solo only; net matches ignore it
+  virtual void testDrive(bool autopilot, float skipSeconds) {}  ///< solo test tooling: let a bot play the local hero, fast-forward
   virtual int pingMs() const { return 0; }
 protected:
   MatchState a_, b_; float alpha_ = 1;

@@ -28,7 +28,7 @@ enum class Mode { Attract, Solo, Net };
 struct Client {
   Renderer renderer; Vfx vfx; Debris debris; CameraRig rig; FrameInput frame;
   std::unique_ptr<Session> session; NetSessionBase* net = nullptr; Mode mode = Mode::Attract;
-  int w = 1280, h = 720, preview = -1; Quality quality = Q_HIGH; bool ready = false, paused = false, aimAssist = true, endedSent = false;
+  int w = 1280, h = 720, preview = -1; Quality quality = Q_HIGH; bool ready = false, paused = false, autopilot = false, aimAssist = true, endedSent = false;
   float shake = 1, hurt = 0, grey = 0, fps = 60; double last = 0, time = 0, hudAt = 0;
   struct { float mx = 0, my = 0, lx = 0, ly = 0; int buttons = 0, device = 0; } in;
   float flash[MAX_HEROES + MAX_MINIONS] = {};
@@ -50,7 +50,7 @@ void loadModels() {
 }
 
 void beginSession(std::unique_ptr<Session> s, Mode m) {
-  C.session = std::move(s); C.mode = m; C.net = nullptr; C.paused = false; C.endedSent = false; C.hurt = C.grey = 0; C.prevTick = 0;
+  C.session = std::move(s); C.mode = m; C.net = nullptr; C.autopilot = false; C.paused = false; C.endedSent = false; C.hurt = C.grey = 0; C.prevTick = 0;
   C.renderer.resetWorld(); C.vfx.reset(); C.debris.reset(); C.in = {}; C.in.device = 0;
   int me = C.session->localHero(); C.rig.snapTo(me >= 5 ? PI : 0);
   jsState(m == Mode::Attract ? "attract" : "playing");
@@ -188,7 +188,9 @@ EM_BOOL frameLoop(double now, void*) {
   // Input -> intent. Sticks and touch slow down over targets; the mouse never does.
   bool assisted = C.aimAssist && C.in.device != 0; float slow = assisted ? 1 - .55f * C.rig.friction : 1;
   C.rig.look(C.in.lx * slow, C.in.ly * slow); C.in.lx = C.in.ly = 0;
-  if (me >= 0) {
+  if (me >= 0 && C.autopilot) {  // follow the bot's eyes
+    const MoveState& m = S.cur().heroes[me].mv; C.rig.yaw = lerpAngle(C.rig.yaw, m.yaw, damp(9, dt)); C.rig.pitch = lerp(C.rig.pitch, clamp(m.pitch, -.6f, .4f) - .1f, damp(6, dt));
+  } else if (me >= 0) {
     Vec3 f{std::cos(C.rig.yaw), 0, std::sin(C.rig.yaw)}, r{-f.z, 0, f.x};
     float mx = C.in.mx, my = C.in.my, l = std::sqrt(mx * mx + my * my); if (l > 1) { mx /= l; my /= l; }
     InputCmd cmd; Vec3 mv = f * my + r * mx; cmd.moveX = mv.x; cmd.moveZ = mv.z; cmd.yaw = C.rig.yaw; cmd.pitch = C.rig.pitch; cmd.aim = C.aim.point; cmd.buttons = u16(C.in.buttons);
@@ -252,6 +254,8 @@ EMSCRIPTEN_KEEPALIVE void sg_option(const char* k, const char* v) {
   float f = float(atof(v)); std::string key(k);
   if (key == "quality") { C.quality = Quality(clamp(int(f), 0, 3)); if (C.ready) { C.renderer.setQuality(C.quality); C.vfx.setQuality(C.quality); C.debris.setBudget(debrisBudget(C.quality)); } }
   else if (key == "fov") C.rig.fov = clamp(f, 50.f, 95.f) * PI / 180; else if (key == "shake") C.shake = saturate(f); else if (key == "aimassist") C.aimAssist = f > 0;
+  else if (key == "autopilot" && C.session) { C.autopilot = f > 0; C.session->testDrive(C.autopilot, 0); }
+  else if (key == "skip" && C.session) { C.session->testDrive(C.autopilot, clamp(f, 0.f, 1200.f)); C.renderer.resetWorld(); C.vfx.reset(); C.debris.reset(); }
   else if (key == "pause") C.paused = f > 0 && C.mode == Mode::Solo; else if (key == "preview") C.preview = clamp(int(f), -1, NUM_HERO_KITS - 1);
   else if (key.rfind("name:", 0) == 0) { int i = atoi(k + 5); if (i >= 0 && i < MAX_HEROES) C.names[i] = std::string(v).substr(0, 20); }
 }
