@@ -158,7 +158,7 @@ void VfxImpl::update(const FrameInput& f, float d) {
   for (const ActorView& a : f.actors) { if (a.team < 2 && !(a.flags & AF_ENEMY)) myTeam = a.team; else if (a.team < 2) myTeam = u8(1 - a.team); if ((a.flags & AF_LOCAL) && a.id < MAX_HEROES) me = a.id; if (a.id >= 320) continue;
     ActorLite& l = actors[a.id]; l.pos = a.pos; l.yaw = a.yaw; l.pitch = a.pitch; l.height = a.height * a.scale; l.hp = a.hp; l.shield = a.shield; l.speed = a.moveSpeed; l.moveYaw = a.moveYaw; l.flags = a.flags; l.frame = frame; l.team = a.team; l.model = a.model; l.anim = a.anim; }
   worldBudget = std::min(worldBudget + dt * 260, 60.f); voice = 1;
-  Vec3 at = me >= 0 && me < MAX_HEROES ? actors[me].pos : f.localPos; float near = 0; for (int i = 0; i < MAX_HEROES; i++) if (const ActorLite* a = actor(heroId(i))) if (i != me && !(a->flags & AF_DEAD)) near += 1 - smoothstep(9, 17, distance(a->pos, at)); crowd += (saturate(near / 5) - crowd) * damp(4, dt);
+  Vec3 at = me >= 0 && me < MAX_HEROES ? actors[me].pos : f.localPos; float near = 0; for (int i = 0; i < MAX_HEROES; i++) if (const ActorLite* a = actor(heroId(i))) if (i != me && !(a->flags & AF_DEAD)) near += (a->team == myTeam ? .4f : 1.f) * (1 - smoothstep(9, 17, distance(a->pos, at))); crowd += (saturate((near - .6f) / 3.4f) - crowd) * damp(4, dt);
   if (st) { projectiles(); zones(); statuses(); structuresFx(); } runnersStep(); sundering(f); ambience(); buildFrame(); overlayUpdate();
 }
 

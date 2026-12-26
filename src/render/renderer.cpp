@@ -134,7 +134,7 @@ void Renderer::render(const FrameInput& f, Vfx& vfx) {
   rc.sceneDepthTex = r.post.depthCopy(); rc.sceneColorTex = r.post.colorCopy(); vfx.drawTransparent(rc);
   // Heroes read through all of it: outlines go over the effects, stronger the more the effects changed the picture there.
   if (!r.showcase) { r.post.copyHaze(); scene(r.post.resolvedFbo()); glDepthMask(GL_FALSE); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); r.hull.use(); if (r.post.colorCopy()) { bindTex(U_COLOR, GL_TEXTURE_2D, r.post.colorCopy()); bindTex(U_AUX0, GL_TEXTURE_2D, r.post.haze()); } float lit = 1.35f / k.exposure;
-    r.hull.set("uHull", std::max(1.1f, float(H) / 620.f), 0, lit, 0); glCullFace(GL_FRONT); r.actors.draw(r.hull, Actors::HULL, &stats); r.hull.set("uHull", 0, .5f, lit, 0); glCullFace(GL_BACK); glDepthFunc(GL_GREATER); r.actors.draw(r.hull, Actors::XRAY, &stats); }
+    r.hull.set("uHull", std::max(1.1f, float(H) / 620.f), 0, lit, 0); glCullFace(GL_FRONT); r.actors.draw(r.hull, Actors::HULL, &stats); r.hull.set("uHull", 0, .2f, lit, 0); glCullFace(GL_BACK); glDepthFunc(GL_GREATER); r.actors.draw(r.hull, Actors::XRAY, &stats); }
   baselineState(); checkError("transparent");
 
   Post::Params pp; pp.look = &k; pp.flash = vfx.flash(); pp.hurt = f.hurt; pp.grey = f.deathGrey; pp.dread = r.air.dread(); pp.time = f.time; Vec4 s = mul(c.viewProj, v4(k.sunDir, 0));

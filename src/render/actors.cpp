@@ -60,11 +60,11 @@ bool Actors::muzzle(u32 id, Vec3& at) const { for (const State& s : states_) if 
 void Actors::update(const FrameInput& f, const Frustum& view, float reach, const float* seen_) {
   now_ = f.time; ghosts_ = glows_ = 0; static Item items[MDL_COUNT][ROWS]; static int count[MDL_COUNT]; for (int& c : count) c = 0;
   const Vec3 eye = f.cam.pos, fwd = f.cam.forward; Vec3 mine; float mineAt = 0; for (const ActorView& a : f.actors) if (a.flags & AF_LOCAL) { mine = a.pos + Vec3{0, a.height * .6f, 0}; mineAt = distance(mine, eye); }
-  // Whoever stands on the lens, or an ally who steps between it and what the player looks at, thins to a stipple.
+  // Whoever stands on the lens or hides the local hero thins to a stipple (enemies keep a full outline), and so does an ally in the line of aim.
   auto openness = [&](const ActorView& a) {
     if (a.model > MDL_MINION_SIEGE && a.model != MDL_TURRET) return 1.f; float h = a.height * a.scale, body = .20f + .09f * h; auto gap = [&](Vec3 p) { return distance(p, {a.pos.x, clamp(p.y, a.pos.y + .2f, a.pos.y + h), a.pos.z}) - body; };
-    float k = smoothstep(.20f, 1.45f, gap(eye)); if (mineAt <= 0 || (a.flags & (AF_LOCAL | AF_ENEMY))) return k; Vec3 to = (mine - eye) / mineAt, c = a.pos + Vec3{0, h * .5f, 0}; float t = dot(c - eye, fwd), u = dot(c - eye, to);
-    if (t > 0 && t < mineAt + 1.5f) k = std::min(k, lerp(.30f, 1.f, smoothstep(0, .7f, gap(eye + fwd * t)))); if (u > 0 && u < mineAt - .5f) k = std::min(k, lerp(.30f, 1.f, smoothstep(0, .5f, gap(eye + to * u)))); return k; };
+    float k = smoothstep(.20f, 1.45f, gap(eye)); if (mineAt <= 0 || (a.flags & AF_LOCAL)) return k; const bool foe = a.flags & AF_ENEMY; Vec3 to = (mine - eye) / mineAt, c = a.pos + Vec3{0, h * .5f, 0}; float t = dot(c - eye, fwd), u = dot(c - eye, to);
+    if (!foe && t > 0 && t < mineAt + 1.5f) k = std::min(k, lerp(.30f, 1.f, smoothstep(0, .7f, gap(eye + fwd * t)))); if (u > 0 && u < mineAt - .25f) k = std::min(k, lerp(foe ? .42f : .30f, 1.f, smoothstep(0, .5f, gap(eye + to * u)))); return k; };
   for (size_t i = 0; i < f.actors.size(); i++) {
     const ActorView& a = f.actors[i]; if (a.model >= MDL_COUNT) continue; const Model& m = models_[a.model]; float r = m.radius * a.scale; bool seen = view.sphere(a.pos + Vec3{0, a.height * .5f, 0}, r + 1.5f); if (!seen && distance(a.pos, f.cam.pos) > reach + r) continue;
     if (a.model >= MDL_TOWER_OUTER && a.model != MDL_TITAN && glows_ < 8) { Vec3 c = a.team == BLUE ? Vec3{.25f, .65f, 1.f} : a.team == RED ? Vec3{1.f, .36f, .10f} : Vec3{.35f, 1.f, .5f}; if (seen || distance(a.pos, f.cam.pos) < 30) glow_[glows_++] = {a.pos + Vec3{0, a.model == MDL_RELIC ? .7f : a.height * (a.model == MDL_GATE ? .55f : .8f), 0}, a.model == MDL_RELIC ? 4.5f : a.model == MDL_GATE ? 17.f : 10.f, c, a.model == MDL_RELIC ? 1.4f : 3.2f}; }
@@ -144,7 +144,7 @@ const char* Actors::kHullVs = SKIN_GLSL R"(
 uniform vec4 uHull; out vec3 vN; out vec3 vP; flat out vec4 vKind;
 void main() {
   vec4 k = bone(196); vKind = k; gl_Position = vec4(3., 3., 3., 1.); if (k.w < .5 || (uHull.y > 0. && (abs(k.w - 2.) < .5 || bone(197).x < .6))) return;
-  float pull = uHull.y > 0. ? uHull.y + bone(195).x * .55 : -.32; if (uHull.y > 0. && distance(uCam.xyz, bone(194).xyz) < pull * 2.2) return;   // further than any part of the hero reaches past another, or it would draw its own insides
+  float pull = uHull.y > 0. ? uHull.y + bone(195).x * .42 : -.32; if (uHull.y > 0. && distance(uCam.xyz, bone(194).xyz) < pull * 2.2) return;   // further than any part of the hero reaches past another, or it would draw its own insides
   mat3x4 m = skin(); vec3 p = vec4(aPos, 1.) * m, n = vec4(aN.xyz, 0.) * m; vP = p; vN = n; p += normalize(uCam.xyz - p) * pull; vec4 c = uVP * vec4(p, 1.); vec2 s = (uVP * vec4(n, 0.)).xy * uScreen.xy; s *= inversesqrt(dot(s, s) + 1e-9); c.xy += s * uHull.x * 2. * uScreen.zw * c.w; gl_Position = c;
 }
 )";
@@ -159,7 +159,7 @@ void main() {
     vec3 before = texture(uColor, uv).rgb, after = texture(uAux0, uv).rgb, d = abs(after - before); haze = sat(1.6 * (d.r + d.g + d.b) / (dot(before + after, vec3(.6)) + .06));   // how much the effects changed this spot
 #endif
     a = vKind.w < 1.5 ? mix(.16, .85, haze) : vKind.w < 2.5 ? mix(.10, .55, haze) : mix(.38, 1., haze); }
-  a *= vKind.x; oCol = vec4(c * uHull.z * a, a);
+  a *= vKind.w > 2.5 ? smoothstep(.05, .20, vKind.x) * mix(.30, 1., vKind.x) : vKind.x; oCol = vec4(c * uHull.z * a, a);
 }
 )";
 const char* Actors::kGhostFs = R"(

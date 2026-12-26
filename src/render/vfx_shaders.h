@@ -132,7 +132,7 @@ inline const char* kGhostFS = R"(
 in vec3 vW,vN,vL; in vec4 vC; flat in vec4 vI,vE,vQ; in float vZ; out vec4 o;
 void main(){ vec3 N=normalize(vN),V=normalize(uCam-vW); float nv=abs(dot(N,V)),rim=pow(1.-nv,vQ.w)*(vQ.w>1.?smoothstep(.0,.30,nv):1.); int st=int(vQ.x+.5); float age=vQ.y,seed=vQ.z; vec3 c=vE.rgb*vE.w; vec3 col=vec3(0.); float a=0.;
   float hit=0.,sf=1.; if(uFlags.x!=0){float dz=sceneZ()-vZ; hit=smoothstep(.55,0.,dz)*step(0.,dz+.05); sf=clamp(dz*3.,0.,1.);}
-  if(st==0){ col=c*(rim+.05)*.55; a=vI.a*(rim*.3+.03); col+=vI.rgb*a*.3; col*=sf; a*=sf; }
+  if(st==0){ col=c*(rim+.05)*.38; a=vI.a*(rim*.25+.03); col+=vI.rgb*a*.3; col*=sf; a*=sf; }
   else if(st==1){ // hex shield
     vec2 q=vec2(atan(vL.z,vL.x)*1.9,vL.y*2.6)*1.7; vec2 r=vec2(1.,1.732),h=r*.5; vec2 g1=mod(q,r)-h,g2=mod(q-h,r)-h; vec2 g=dot(g1,g1)<dot(g2,g2)?g1:g2; g=abs(g); float hx=.5-max(dot(g,normalize(r)),g.x);
     float ln=smoothstep(.06,.0,hx); float sweep=smoothstep(.25,0.,abs(fract(vL.y*.35-uTime*.45+seed)-.5)); col=c*(rim*1.2+ln*(.08+.5*sweep)*(.35+rim)+hit*1.4); a=clamp(rim*.32+ln*.1*sweep+hit*.3,0.,1.); }
