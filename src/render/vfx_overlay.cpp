@@ -47,6 +47,7 @@ struct Overlay {
   void rect(float x, float y, float rw, float rh, float radius, float skew, Rgba a, Rgba b, float alpha, int type = 1) { if (rw < .5f || q.size() >= q.capacity()) return; Quad r{}; r.x = x; r.y = y; r.w = rw; r.h = rh; r.u0 = skew * rh; r.v0 = std::min(radius, std::min(rw, rh) * .5f); r.u1 = rw; r.v1 = rh; a.a = u8(float(a.a) * alpha); b.a = u8(float(b.a) * alpha); memcpy(r.c0, &a, 4); memcpy(r.c1, &b, 4); r.type = float(type); q.push_back(r); }
 };
 
+void VfxImpl::dropOverlay() { delete ov; ov = nullptr; }
 void VfxImpl::initOverlay() {
   if (ov) return; ov = new Overlay; Overlay& o = *ov; o.q.reserve(2600); for (int& c : o.cp) c = -1; Program& p = o.prog; p.id = vfxProgram("overlay", kVS, kFS); p.res = glGetUniformLocation(p.id, "uRes"); p.noise = glGetUniformLocation(p.id, "uNoise");
   glGenTextures(1, &o.tex); glBindTexture(GL_TEXTURE_2D, o.tex); glTexStorage2D(GL_TEXTURE_2D, 1, GL_R8, COLS * CELL_PX, COLS * CELL_PX); for (GLenum e : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, e, GL_LINEAR); for (GLenum e : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, e, GL_CLAMP_TO_EDGE);

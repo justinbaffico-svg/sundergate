@@ -55,6 +55,7 @@ static void stream(StreamBuf& b, const void* data, size_t bytes) {
   glBindBuffer(GL_ARRAY_BUFFER, b.vbo); if (bytes > b.cap) { b.cap = bytes * 3 / 2 + 4096; } glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(b.cap), nullptr, GL_STREAM_DRAW); glBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(bytes), data);
 }
 
+void VfxImpl::forgetGl() { for (Ring& r : ring) r.vao = r.vbo = 0; nowVao = nowVbo = noise = emptyVao = meshVbo = meshIbo = flatIbo = 0; bMesh = bDecal = bRibbon = bFlat = {}; pLit = {}; dropOverlay(); }
 bool VfxImpl::initGl() {
   std::string lit = std::string(glsl::kFragIn) + glsl::kLitFS, glow = std::string(glsl::kFragIn) + glsl::kGlowFS;
   pLit = locate(vfxProgram("lit", glsl::kParticleVS, lit.c_str())); pGlow = locate(vfxProgram("glow", glsl::kParticleVS, glow.c_str()));

@@ -129,11 +129,12 @@ struct VfxImpl {
   // vfx_world.cpp
   void onWorldEvent(const WorldEvent& e); void sundering(const FrameInput& f); void ambience(); Vec3 matColor(u8 mat) const;
   // vfx_gl.cpp
-  bool initGl(); void initRings(); void drawOpaque(const RenderContext& c); void drawTransparent(const RenderContext& c); void bindCommon(const Program& p, const RenderContext& c); void drawMeshes(const std::vector<MeshInst>* lists, const RenderContext& c, const Program& p); void drawParticles(int r, const RenderContext& c); void drawDecals(const RenderContext& c); void drawFlatDecals(const RenderContext& c);
+  bool initGl(); void initRings(); void forgetGl();  ///< init() may run again after a lost context: old names are dead, make new ones
+  void drawOpaque(const RenderContext& c); void drawTransparent(const RenderContext& c); void bindCommon(const Program& p, const RenderContext& c); void drawMeshes(const std::vector<MeshInst>* lists, const RenderContext& c, const Program& p); void drawParticles(int r, const RenderContext& c); void drawDecals(const RenderContext& c); void drawFlatDecals(const RenderContext& c);
   // vfx_mesh.cpp
   void buildMeshes(std::vector<struct MeshVert>& v, std::vector<u16>& ix);
   // vfx_overlay.cpp
-  void initOverlay(); void drawOverlay(const RenderContext& c); void addNumber(const GameEvent& e, const MatchState& s); void overlayUpdate();
+  void initOverlay(); void dropOverlay(); void drawOverlay(const RenderContext& c); void addNumber(const GameEvent& e, const MatchState& s); void overlayUpdate();
 };
 struct MeshVert { Vec3 p, n; u8 c[4]; };  // c.a = emissive mask
 struct Vfx::Impl : VfxImpl {};

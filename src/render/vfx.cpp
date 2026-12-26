@@ -143,7 +143,7 @@ void VfxImpl::update(const FrameInput& f, float d) {
 
 // ---------------------------------------------------------------- public shell
 bool Vfx::init(Quality q) {
-  if (!d) d = new Impl; Impl& i = *d; i.q = q; i.streaks.reserve(320); i.tmesh.reserve(260); i.decals.reserve(120); i.tlights.reserve(64); i.distorts.reserve(16); i.shakes.reserve(24); i.lights.reserve(120); i.decalNow.reserve(220); i.distNow.reserve(32); i.rib.reserve(16000);
+  if (!d) d = new Impl; Impl& i = *d; i.q = q; i.forgetGl(); i.streaks.reserve(320); i.tmesh.reserve(260); i.decals.reserve(120); i.tlights.reserve(64); i.distorts.reserve(16); i.shakes.reserve(24); i.lights.reserve(120); i.decalNow.reserve(220); i.distNow.reserve(32); i.rib.reserve(16000);
   for (auto& v : i.solid) v.reserve(160); for (auto& v : i.ghost) v.reserve(96); i.ghost[M_FOX].reserve(32); for (auto& v : i.now) v.reserve(1500); i.setQuality(q); bool ok = i.initGl(); i.initOverlay(); i.reset(); return ok;
 }
 void Vfx::setQuality(Quality q) { if (d && d->q != q) d->setQuality(q); }
