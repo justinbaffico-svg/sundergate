@@ -107,6 +107,12 @@ void Model::findBones() {
   auto low = [](const std::string& s) { std::string r; for (char c : s) r += char(c >= 'A' && c <= 'Z' ? c + 32 : c); return r; }; spine = chest = head = hips = muzzle = -1;
   for (int i = 0; i < nodes; i++) { std::string n = low(names[i]); auto has = [&](const char* k) { return n.find(k) != std::string::npos; }; if (muzzle < 0 && has("muzzle")) muzzle = i; if (hips < 0 && (has("hips") || has("pelvis"))) hips = i; if (spine < 0 && (has("spine") || has("torso") || has("waist"))) spine = i; if (has("chest") || has("spine2") || has("spine_2") || has("spine.002") || has("upperchest")) chest = i; if (head < 0 && has("head") && !has("lamp")) head = i; }
   if (spine < 0) spine = chest; if (chest == spine) chest = -1; for (int i = 0; i < nodes; i++) upper[i] = i == spine || (spine >= 0 && parent[i] >= 0 && upper[parent[i]]);
+  // Tail fans: from the shoulder camera an upright fan covers the crosshair, so remember how to lay each tail low behind the hips.
+  tailCount = 0; Vec3 at[MAX_NODES]; Quat turn[MAX_NODES]; for (int i = 0; i < nodes; i++) { int p = parent[i]; turn[i] = p < 0 ? rest[i].r : turn[p] * rest[i].r; at[i] = p < 0 ? rest[i].t : at[p] + rotate(turn[p], rest[i].t); }
+  auto isTail = [&](int i) { return i >= 0 && names[i].size() > 1 && names[i][0] == 't' && names[i][1] >= '0' && names[i][1] <= '9'; };   // t00 = first joint of the first tail
+  for (int i = 0; i < nodes && tailCount < 12; i++) if (isTail(i) && !isTail(parent[i])) {
+    int tip = i; for (int k = i + 1; k < nodes; k++) if (parent[k] == tip && isTail(k)) tip = k; if (tip == i) continue; Vec3 d = normalize(at[tip] - at[i]), low_ = normalize(Vec3{std::min(d.x, 0.f) - .55f, d.y * .30f - .42f, d.z * .85f}), ax = cross(d, low_);
+    tails[tailCount++] = {i, lengthSq(ax) > 1e-6f ? quatAxisAngle(normalize(ax), std::acos(clamp(dot(d, low_), -1.f, 1.f))) : Quat{}}; }
 }
 int clipFallback(const Model& m, int a) {
   if (m.procedural) return a; static const i8 F[AN_COUNT][4] = {{-1}, {AN_IDLE, -1}, {AN_FALL, AN_RUN, AN_IDLE, -1}, {AN_JUMP, AN_RUN, AN_IDLE, -1}, {AN_RUN, AN_CAST_1, AN_IDLE, -1}, {AN_BASIC_B, AN_CAST_1, AN_IDLE, -1}, {AN_BASIC_A, AN_CAST_1, AN_IDLE, -1}, {AN_BASIC_A, AN_BASIC_B, AN_IDLE, -1}, {AN_CAST_2, AN_BASIC_A, AN_IDLE, -1}, {AN_CAST_1, AN_BASIC_A, AN_IDLE, -1}, {AN_CAST_1, AN_BASIC_A, AN_IDLE, -1}, {AN_CAST_1, AN_BASIC_A, AN_IDLE, -1}, {AN_STUN, AN_IDLE, -1}, {AN_HIT, AN_IDLE, -1}, {AN_STUN, AN_HIT, AN_IDLE, -1}, {AN_IDLE, -1}};

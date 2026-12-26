@@ -22,6 +22,7 @@ struct Model {
   int jointNode[MAX_JOINTS]; Aff invBind[MAX_JOINTS];
   Clip clips[AN_COUNT]; bool procedural = false; int kit = -1;
   int spine = -1, chest = -1, head = -1, hips = -1, muzzle = -1; float height = 1.8f, radius = 2;
+  struct Tail { int node = -1; Quat fold; } tails[12]; int tailCount = 0;   ///< roots of a tail fan and the turn that lowers each one out of the aim area
   GLuint vao = 0, vbo = 0, ibo = 0;
   bool ready() const { return !idx.empty(); }
   float length(int anim) const;                          ///< seconds

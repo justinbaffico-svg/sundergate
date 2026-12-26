@@ -41,13 +41,13 @@ u8 VfxImpl::styleFor(int kit, int slot, int sub) const {
 }
 void VfxImpl::explode(Vec3 pos, float R, u8 style, const Pal& k, u8 team) {
   if (style == EX_NUKE && R >= 5) { nuke(pos, R); return; }
-  R = clamp(R, .35f, 14.f); float gy = ground(pos, pos.y - R * 3); if (pos.y - gy < R * 1.35f + .4f) gy = std::max(gy, pos.y - .3f); /* the carve may already have been applied */ bool low = pos.y - gy < R * .9f + .5f; Vec3 g{pos.x, gy, pos.z}, o = pos + Vec3{0, std::min(.5f, R * .16f), 0}; float sq = std::sqrt(R / 3), I = 1; bool fire = style == EX_FIRE || style == EX_MOLTEN || style == EX_CLUSTER, big = R > 2.4f;
+  R = clamp(R, .35f, 14.f); float gy = ground(pos, pos.y - R * 3); if (pos.y - gy < R * 1.35f + .4f) gy = std::max(gy, pos.y - .3f); /* the carve may already have been applied */ bool low = pos.y - gy < R * .9f + .5f; Vec3 g{pos.x, gy, pos.z}, o = pos + Vec3{0, std::min(.5f, R * .16f), 0}; float sq = std::sqrt(R / 3), I = .35f + .65f * smoothstep(R * .8f, R * 2.2f + 3, distance(pos, cam.pos));   /* a blast on top of the lens needs far less light to land */ bool fire = style == EX_FIRE || style == EX_MOLTEN || style == EX_CLUSTER, big = R > 2.4f;
   // 1. Flash: two frames of overexposure sell the energy.
   P f; f.pos = o; f.fadeIn = 0; f.kind = PK_GLOW; f.c0 = lerp(k.hot, kWhite, .45f); f.c1 = k.hot; f.life = .07f + .012f * R; f.s0 = R * 1.1f; f.s1 = R * 1.6f; f.inten = 8 * I; f.param = .2f; emit(f); f.kind = PK_STAR; f.life = .11f; f.s0 = R * .8f; f.s1 = R * 1.8f; f.rot = rng.range(0, TAU); f.inten = 9; emit(f);
-  addLight(o + Vec3{0, R * .3f, 0}, k.light, 5 + R * 3.6f, 9 + R * 1.6f, .32f + .06f * R); addShake(pos, .10f + .115f * R, .28f + .05f * R, 13 + R * 6); if (R > 1.1f) distort(o, R * 2.1f, .3f + .03f * R, 1);
+  addLight(o + Vec3{0, R * .3f, 0}, k.light, 5 + R * 3.6f, (9 + R * 1.6f) * (.5f + .5f * I), .32f + .06f * R); addShake(pos, .10f + .115f * R, .28f + .05f * R, 13 + R * 6); if (R > 1.1f) distort(o, R * 2.1f, .3f + .03f * R, 1);
   if (low) { decal(DS_SHOCK, g, R * 1.55f, .32f + .04f * R, k.hot, k.mid, 4.5f); }
   // 2. Fireball: fast out, hard stop, eaten away by noise. Style recolours and redirects it.
-  auto ball = [&](float n, float inten, float rise) { int c = std::max(4, count(pos, n)); for (int i = 0; i < c; i++) { P p; p.kind = PK_FIRE; p.flags = PF_EASE; Vec3 u = rng.unit(); if (low) u.y = std::fabs(u.y) * .9f; p.pos = o + u * R * .12f; p.vel = u * R * rng.range(2.6f, 6.f) + Vec3{0, rise, 0}; p.drag = 6.5f; p.grav = -1.6f; p.life = rng.range(.38f, .75f) * (.7f + .35f * sq); p.s0 = R * .20f; p.s1 = R * rng.range(.36f, .58f); p.rot = rng.range(0, TAU); p.spin = rng.range(-1.6f, 1.6f); p.c0 = k.hot; p.c1 = k.mid; p.inten = inten; p.param = 1; p.fadeIn = .02f; p.delay = rng.range(0, .05f); emit(p); } };
+  auto ball = [&](float n, float inten, float rise) { int c = std::max(4, count(pos, n)); for (int i = 0; i < c; i++) { P p; p.kind = PK_FIRE; p.flags = PF_EASE; Vec3 u = rng.unit(); if (low) u.y = std::fabs(u.y) * .9f; p.pos = o + u * R * .12f; p.vel = u * R * rng.range(2.6f, 6.f) + Vec3{0, rise, 0}; p.drag = 6.5f; p.grav = -1.6f; p.life = rng.range(.38f, .75f) * (.7f + .35f * sq); p.s0 = R * .20f; p.s1 = R * rng.range(.36f, .58f); p.rot = rng.range(0, TAU); p.spin = rng.range(-1.6f, 1.6f); p.c0 = k.hot; p.c1 = k.mid; p.inten = inten * (.45f + .55f * I); p.param = 1; p.fadeIn = .02f; p.delay = rng.range(0, .05f); emit(p); } };
   auto smoke = [&](float n, float heat, float al, float rise, float life) { int c = count(pos, n); for (int i = 0; i < c; i++) { P p; p.kind = PK_SMOKE; p.flags = PF_EASE; Vec3 u = rng.unit(); u.y = std::fabs(u.y); p.pos = o + u * R * .25f; p.vel = u * R * rng.range(1.f, 3.2f) + Vec3{0, rise * rng.range(.5f, 1.3f), 0}; p.drag = 2.8f; p.grav = -.9f; p.life = life * rng.range(.65f, 1.25f); p.s0 = R * .26f; p.s1 = R * rng.range(.5f, .82f); p.rot = rng.range(0, TAU); p.spin = rng.range(-.5f, .5f); p.c0 = k.dark * rng.range(.8f, 1.5f); p.c1 = lerp(k.mid, k.hot, .45f); p.param = heat; p.inten = 3; p.a = al; p.fadeIn = .06f; p.delay = .03f; emit(p); } };
   auto embers = [&](float n, float up, float life) { int c = count(pos, n); for (int i = 0; i < c; i++) { P p; p.kind = PK_EMBER; Vec3 u = rng.unit(); u.y = std::fabs(u.y); p.pos = o + u * R * .5f; p.vel = u * R * rng.range(.6f, 2.f) + Vec3{0, up * rng.range(.5f, 1.4f), 0}; p.drag = 1.5f; p.grav = -.35f; p.turb = .55f; p.life = life * rng.range(.5f, 1.2f); p.s0 = rng.range(.05f, .11f); p.s1 = .02f; p.c0 = k.hot; p.c1 = k.mid; p.inten = 7; emit(p); } };
   auto wisps = [&](float n, float up, float size) { int c = count(pos, n); for (int i = 0; i < c; i++) { P p; p.kind = PK_WISP; Vec3 u = rng.unit(); u.y = 0; p.pos = g + u * R * rng.range(.2f, .95f) + Vec3{0, .3f, 0}; p.vel = u * .7f + Vec3{0, up * rng.range(.6f, 1.3f), 0}; p.drag = .8f; p.turb = .3f; p.life = rng.range(.5f, 1.2f); p.s0 = size * rng.range(.6f, 1.1f); p.s1 = p.s0 * 1.25f; p.c0 = k.hot; p.c1 = k.mid; p.inten = 4; p.delay = rng.range(0, .2f); emit(p); } };
@@ -99,7 +99,7 @@ void VfxImpl::nuke(Vec3 pos, float R) {
 // ---------------------------------------------------------------- casts
 void VfxImpl::cast(const GameEvent& e, const MatchState& s) {
   const ActorLite* a = actor(e.src); Vec3 pos = a ? a->pos : e.pos, d = lengthSq(e.dir) > .01f ? normalize(e.dir) : a ? dirFromYawPitch(a->yaw, a->pitch) : Vec3{1, 0, 0}, fd = flatDir(d), sd = sideOf(fd); if (!a || distance(pos, e.pos) > 6) pos = e.pos;
-  float H = a ? a->height : 1.8f, yaw = yawOf(fd), pitch = std::asin(clamp(d.y, -1.f, 1.f)); Vec3 ch = pos + Vec3{0, H * .56f, 0}, mz = ch + d * .9f + sd * .3f, feet{pos.x, ground(pos, pos.y), pos.z};
+  float H = a ? a->height : 1.8f, yaw = yawOf(fd), pitch = std::asin(clamp(d.y, -1.f, 1.f)); Vec3 ch = pos + Vec3{0, H * .56f, 0}, mz = ch + d * .9f + sd * .3f, feet{pos.x, ground(pos, pos.y), pos.z}; { Vec3 h; if (a && hand(*a, h) && distance(h, pos) < 5) mz = h; }
   // pos2 is the raw crosshair point and value the ability's reach: the real target is clamped to that reach on the ground.
   bool aimed = lengthSq(e.pos2) > .01f; Vec3 goal = feet + fd * (aimed ? std::min(e.value > .5f ? e.value : 40.f, distXZ(e.pos2, pos)) : 5.f); goal.y = ground({goal.x, std::max(pos.y + 1.4f, aimed ? e.pos2.y : -99.f), goal.z}, pos.y);
   if (e.kit >= NUM_HERO_KITS) { // minions, towers, titan, turrets
@@ -236,6 +236,7 @@ void VfxImpl::impact(const GameEvent& e) {
 // ---------------------------------------------------------------- hitscan and chains
 void VfxImpl::beam(const GameEvent& e) {
   Vec3 a = e.pos, b = e.pos2, d = normalize(b - a, {1, 0, 0}); float L = distance(a, b);
+  if (e.sub == 0 || (e.kit == ODESSA && e.sub < 20)) if (const ActorLite* s = actor(e.src)) { Vec3 h; if (hand(*s, h) && distance(h, a) < 3.5f) a = h; }   // leave from the barrel, not from the simulated chest
   if (e.kit >= NUM_HERO_KITS) { Vec3 c = kTeamCol[e.team % 3]; streak(SK_BEAM, RS_LASER, a, b, e.slot == MP_TOWER_BOLT ? .3f : .12f, .25f, lerp(c, kWhite, .3f), c, 8); hit(b, -d, {c, c, c, c}, e.slot == MP_TOWER_BOLT ? 1.6f : .6f); if (e.slot == MP_TOWER_BOLT) addLight(b, c, 7, 7, .25f); return; }
   const Pal& k = kPal[e.kit];
   if (e.sub >= 20) { const Pal& v = kPal[VOLTA]; streak(SK_BOLT, RS_BOLT, a, b, .15f, .2f, v.hot, v.mid, 8); hit(b, -d, v, 1); addLight(b, v.light, 7, 6, .18f); return; }  // augment lightning
@@ -256,7 +257,7 @@ void VfxImpl::beam(const GameEvent& e) {
 
 // ---------------------------------------------------------------- dispatch
 void VfxImpl::onEvent(const GameEvent& e, const MatchState& s, int local) {
-  if (local >= 0) me = local; st = &s; Vec3 team = kTeamCol[e.team % 3];
+  if (local >= 0) me = local; st = &s; Vec3 team = kTeamCol[e.team % 3]; voice = voiceOf(e.team, e.src); struct Restore { float& v; ~Restore() { v = 1; } } restore{voice};
   switch (e.type) {
     case EV_CAST: cast(e, s); break;
     case EV_IMPACT: impact(e); break;
