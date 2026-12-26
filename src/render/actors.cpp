@@ -143,14 +143,15 @@ const char* Actors::kHullVs = SKIN_GLSL R"(
 uniform vec4 uHull; out vec3 vN; out vec3 vP; flat out vec4 vKind;
 void main() {
   vec4 k = bone(196); vKind = k; gl_Position = vec4(3., 3., 3., 1.); if (k.w < .5 || (uHull.y > 0. && (abs(k.w - 2.) < .5 || bone(197).x < .6))) return;
-  mat3x4 m = skin(); vec3 p = vec4(aPos, 1.) * m, n = vec4(aN.xyz, 0.) * m; vP = p; vN = n; p += normalize(uCam.xyz - p) * (uHull.y > 0. ? uHull.y : -.32); vec4 c = uVP * vec4(p, 1.); vec2 s = (uVP * vec4(n, 0.)).xy * uScreen.xy; s *= inversesqrt(dot(s, s) + 1e-9); c.xy += s * uHull.x * 2. * uScreen.zw * c.w; gl_Position = c;
+  float pull = uHull.y > 0. ? uHull.y + bone(195).x * .55 : -.32; if (uHull.y > 0. && distance(uCam.xyz, bone(194).xyz) < pull * 2.2) return;   // further than any part of the hero reaches past another, or it would draw its own insides
+  mat3x4 m = skin(); vec3 p = vec4(aPos, 1.) * m, n = vec4(aN.xyz, 0.) * m; vP = p; vN = n; p += normalize(uCam.xyz - p) * pull; vec4 c = uVP * vec4(p, 1.); vec2 s = (uVP * vec4(n, 0.)).xy * uScreen.xy; s *= inversesqrt(dot(s, s) + 1e-9); c.xy += s * uHull.x * 2. * uScreen.zw * c.w; gl_Position = c;
 }
 )";
 const char* Actors::kHullFs = R"(
 in vec3 vN; in vec3 vP; flat in vec4 vKind; layout(location=0) out vec4 oCol; uniform vec4 uHull; uniform sampler2D uColor; uniform sampler2D uAux0;
 void main() {
   vec3 c = vKind.w < 1.5 ? vec3(.62, .92, 1.) : vKind.w < 2.5 ? vec3(.05, .42, 1.) : vec3(1., .035, .02); float a;
-  if (uHull.y > 0.) { float fr = 1. - abs(dot(normalize(vN), normalize(uCam.xyz - vP))); a = .14 + .72 * fr * fr; }
+  if (uHull.y > 0.) { float fr = 1. - abs(dot(normalize(vN), normalize(uCam.xyz - vP))); a = .22 + .70 * fr * fr; }
   else {
     vec2 uv = gl_FragCoord.xy * uScreen.zw; float haze = .45;
 #if Q >= 1

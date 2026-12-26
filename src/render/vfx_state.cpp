@@ -166,7 +166,7 @@ void VfxImpl::statuses() {
         case ST_UNTARGETABLE: hidden = h.kit == NYX; break;
         case ST_AIRBORNE: case ST_LOW_GRAVITY: if (rng.f() < dt * 13) { P w; w.kind = PK_SPARK; w.pos = around(W * 1.4f) + kUp * -.2f; w.vel = kUp * 3; w.life = .6f; w.s0 = .04f; w.s1 = .02f; w.stretch = .14f; w.c0 = kPal[SERAPH].hot; w.c1 = kGold; w.inten = 3.5f; emit(w); } break;
         default: break; } }
-    if (i == me && dist < 14) { Decal d; d.shape = DS_GLOW; d.pos = {p.x, ground(p + kUp * .4f, p.y), p.z}; if (p.y - d.pos.y < 2.5f) { d.hx = d.hz = W + .55f; d.c0 = {.35f, .75f, 1.f}; d.inten = .25f; d.alpha = .55f; d.edge = E_ALLY; d.down = .8f; d.up = .25f; float s = voice; voice = .25f + .75f * crowd; decalFrame(d, 0, T); voice = s; } }   // a quiet ring at my feet, brighter in a crowd
+    if (i == me && dist < 14 && crowd > .08f) { Decal d; d.shape = DS_GLOW; d.pos = {p.x, ground(p + kUp * .4f, p.y), p.z}; if (p.y - d.pos.y < 2.5f) { d.hx = d.hz = W + .42f; d.c0 = {.35f, .75f, 1.f}; d.inten = .1f; d.alpha = .55f * smoothstep(.08f, .6f, crowd); d.edge = E_ALLY; d.down = .8f; d.up = .25f; float s = voice; voice = .25f + .75f * crowd; decalFrame(d, 0, T); voice = s; } }   // a quiet ring at my feet, brighter in a crowd
     if (hidden) continue;
     if (h.shield > 1 && !(a.flags & AF_STEALTH)) { float r = saturate(h.shield / std::max(1.f, h.maxHp) * 3); Vec3 col = edgeCol(h.team); meshFrame(M_SPHERE, true, GS_SHIELD, p + kUp * H * .5f, {}, {W + .5f, H * .64f, W + .5f}, kWhite, 1, lerp(col, kWhite, .15f), .9f + .8f * r, 2.4f, 0, float(i) * .13f); }
     if (T < flameUntil[i]) { Vec3 mz = muzzle(a, 1.05f, .88f, .42f), to = a.pos + kUp * H * .62f + dirFromYawPitch(a.yaw, a.pitch) * 9.f; flameJet(mz, normalize(to - mz), 9, 1.15f); }
