@@ -60,6 +60,9 @@ const bridge = createBridge({
       enterPlayingUi();
     } else if (state === "ended") {
       paused = false;
+      screens.closeModal();
+      hud.setScoreboardOpen(false);
+      hud.setWaitingForHost(matchMode === "net" && !lobby.isHost());
       input.exitPointerLock();
       hud.setEndScreenVisible(true, globalThis.lastHud);
       input.syncTouchVisibility();
@@ -142,7 +145,6 @@ const hud = createHud({
       if (lobby.isHost()) {
         lobby.playAgain();
       }
-      leavePlayingUi("lobby");
     } else {
       startSoloMatch(lastSoloConfig.kit, lastSoloConfig.difficulty);
     }
@@ -173,12 +175,14 @@ const mockDriver = createMockDriver({
 const lobby = createLobbyClient({
   onLobbyUpdate(state) {
     screens.setLobbyState(state);
-    if (state?.players) {
-      for (const p of state.players) {
-        if (typeof p.slot === "number" && p.name) {
-          bridge.setOption(`name:${p.slot}`, p.name);
-        }
-      }
+    if (matchMode !== "net") return;
+    if (state?.state === "lobby") {
+      // Only the host requests a rematch. Everyone changes screens on confirmation.
+      bridge.quit();
+      leavePlayingUi("lobby");
+    } else if (state?.players) {
+      hud.setWaitingForHost(!lobby.isHost());
+      for (const p of state.players) bridge.setOption(`name:${p.slot}`, p.name);
     }
   },
   onStatusChange(conn) {
@@ -211,7 +215,6 @@ const lobby = createLobbyClient({
     }
     bridge.setOption("preview", -1);
     bridge.startNet(slot);
-    enterPlayingUi();
   },
   onBinaryFrame(bytes) {
     bridge.netReceive(bytes);
@@ -331,7 +334,6 @@ function startSoloMatch(kit, difficulty) {
   }
   bridge.setOption("preview", -1);
   bridge.startSolo(kit, difficulty);
-  enterPlayingUi();
 }
 
 function startMockPlay(mode = "hud", kit = 0) {
@@ -389,7 +391,7 @@ function quitToTitle() {
 }
 
 function togglePause() {
-  if (screens.getScreen() !== "playing") return;
+  if (screens.getScreen() !== "playing" || globalThis.gameState === "ended") return;
   if (screens.getModal() && screens.getModal() !== "pause") {
     screens.openModal("pause");
     return;

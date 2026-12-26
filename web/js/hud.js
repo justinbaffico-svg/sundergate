@@ -1077,6 +1077,10 @@ export function createHud({
     isScoreboardOpen: () => cache.scoreboardOpen,
     isOverlayOpen: () => cache.scoreboardOpen || cache.endShown,
     setEndScreenVisible,
+    setWaitingForHost(waiting) {
+      els.endPlayAgain.disabled = waiting;
+      els.endPlayAgain.textContent = waiting ? "WAITING FOR HOST" : "PLAY AGAIN";
+    },
     setPointerLockHint,
     queueAnnouncer,
   };

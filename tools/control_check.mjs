@@ -13,6 +13,7 @@ try {
     if (file === "/game/sundergate.js") return route.fulfill({ contentType: "text/javascript", body: `
       export default () => ({
         _sg_boot: () => 1, _sg_start_solo: () => SG.state("playing"),
+        _sg_start_net: () => SG.state("playing"), _sg_quit: () => SG.state("attract"),
         _sg_input: (...args) => window.cmd = args,
         ccall: () => {},
       })` });
@@ -133,6 +134,45 @@ try {
   });
   assert.deepEqual(padResult, {
     bits: [1,2,4,8,16,32,64,128,256,512,1024], selected: "end-play-again", state: "playing"
+  });
+  const rematch = await page.evaluate(async () => {
+    const click = id => document.getElementById(id).click();
+    click("btn-pause-quit");
+    window.WebSocket = class extends EventTarget {
+      static OPEN = 1;
+      readyState = 1;
+      constructor() { super(); window.socket = this; }
+      send() {}
+      close() {}
+      receive(msg) { this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(msg) })); }
+    };
+    window.fetch = async () => ({ ok: true, json: async () => ({ code: "ABCDE" }) });
+    click("btn-play-friends");
+    click("btn-create-room");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    socket.dispatchEvent(new Event("open"));
+    socket.receive({ t: "welcome", id: "guest", token: "token", code: "ABCDE" });
+    const roster = (state, host = "host") => socket.receive({
+      t: "lobby", host, state, players: ["host", "guest"].map((id, slot) =>
+        ({ id, name: id, connected: true, slot, kit: slot }))
+    });
+    roster("playing");
+    socket.receive({ t: "start", slot: 1 });
+    click("hud-pause-btn");
+    roster("ended");
+    SG.state("ended");
+    const modal = !!document.querySelector(".modal.is-open");
+    const waiting = document.getElementById("end-play-again").disabled;
+    roster("ended", "guest");
+    const promoted = !document.getElementById("end-play-again").disabled;
+    roster("lobby", "guest");
+    const screen = document.querySelector(".screen.is-active").id;
+    roster("playing", "guest");
+    socket.receive({ t: "start", slot: 1 });
+    return { modal, waiting, promoted, screen, playing: gameState, overlay: !!document.querySelector(".hud-overlay.is-open") };
+  });
+  assert.deepEqual(rematch, {
+    modal: false, waiting: true, promoted: true, screen: "screen-lobby", playing: "playing", overlay: false,
   });
   console.log("Control checks passed");
 } finally {
