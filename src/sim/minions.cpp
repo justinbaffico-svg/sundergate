@@ -8,7 +8,7 @@ void SimOps::wave() {
     int count = 0;
     for (auto& m : s.minions)
       if (m.alive && m.team == t) ++count;
-    int remaining = std::min(24 - count, rt.wave % 3 ? 5 : 6);
+    int remaining = std::min(24 - count, rt.wave % 3 && s.epoch < 3 ? 5 : 6);
     for (auto& m : s.minions)
       if (!m.alive && remaining > 0) {
         int n = --remaining;
@@ -18,10 +18,10 @@ void SimOps::wave() {
         m.type = n < 3 ? MN_MELEE : n < 5 ? MN_RANGED : MN_SIEGE;
         m.pos = {teamDir(t) * (-67.f - (n / 3) * 1.65f), 0, (n % 3 - 1) * 1.6f};
         m.pos.y = std::max(-2.f, w.navHeight(m.pos.x, m.pos.z)) + .15f;
-        m.hp = m.maxHp = (m.type == MN_SIEGE   ? 590
+        m.hp = m.maxHp = (m.type == MN_SIEGE   ? 1450
                           : m.type == MN_MELEE ? 250
                                                : 185) *
-                         (1 + .045f * s.depth) * (s.suddenDeath ? 1.6f : 1);
+                         (1 + .045f * s.depth) * (s.suddenDeath ? 1.6f : s.epoch == 3 ? 1.35f : 1);
         m.yaw = t == BLUE ? 0 : PI;
       }
   }
@@ -54,7 +54,16 @@ void SimOps::minions() {
     }
     bool canAct = now >= m.stunUntil;
     Vec3 dir = w.flowDir(m.team, m.pos);
-    float speed = (s.suddenDeath ? 5.4f : 4.1f) * (now < m.slowUntil ? .6f : 1);
+    // A severed bridge disconnects the entire flow field behind the
+    // break. Advance to the near shore and let the siege crew mend it.
+    if (lengthSq(dir) < .01f) dir = heading({teamDir(m.team) * 6, 0, -m.pos.z});
+    if (siege && (now + i) % secs(2) == 0) {
+      Vec3 ahead = m.pos + dir * 4;
+      ahead.y = 0;
+      if (w.groundY(ahead.x, ahead.z, 3) < -1)
+        sim.terrain({OP_HEAL, MT_GRASS, ahead, 5});
+    }
+    float speed = (s.suddenDeath ? 5.4f : 4.7f) * (now < m.slowUntil ? .6f : 1);
     bool attacking = false;
     if (m.target != ID_NONE && canAct) {
       auto dst = body(m.target);
@@ -68,7 +77,7 @@ void SimOps::minions() {
           m.anim = AN_BASIC_A;
           m.animTick = now;
           m.nextAttack = now + secs(siege ? 2.4f : melee ? 1.1f : 1.4f);
-          float dmg = (siege ? 115 : melee ? 27 : 32) * (1 + .045f * s.depth) * (s.suddenDeath ? 2 : 1);
+          float dmg = (siege ? 240 : melee ? 27 : 32) * (1 + .045f * s.depth) * (s.suddenDeath ? 2 : 1);
           Attack a = from(id, siege ? MP_SIEGE_SHELL : MP_MINION_BOLT);
           event(EV_CAST, a, origin, reach, m.target, normalize(delta));
           if (melee) {
@@ -96,7 +105,11 @@ void SimOps::minions() {
       m.vel = desired;
       if (!attacking && canAct && lengthSq(desired) > 1) {
         Vec3 ahead = m.pos + dir * .78f;
-        if (w.navHeight(ahead.x, ahead.z) < m.pos.y - 1.2f) {
+        float rise = w.groundY(ahead.x, ahead.z, m.pos.y + 3) - m.pos.y;
+        if (rise > .55f && rise < 2.9f) {
+          m.vel = dir * speed + up(11);
+          m.grounded = 0;
+        } else if (rise < -1.2f) {
           for (float gap = 1.5f; gap <= 3.75f; gap += .75f) {
             Vec3 land = m.pos + dir * gap;
             float y = w.groundY(land.x, land.z, m.pos.y + 1.3f);
@@ -156,7 +169,7 @@ void SimOps::towers() {
         mem.ramp = 0;
       mem.focus = x.target;
       Vec3 dir = normalize(body(x.target).center() - muzzle);
-      float dmg = (x.type == SX_GATE ? 220 : 155) * (1 + .04f * s.depth) * (1 + mem.ramp * .36f);
+      float dmg = (x.type == SX_GATE ? 165 : 140) * (1 + .04f * s.depth) * (1 + mem.ramp * .36f);
       fire(a, muzzle, dir * 32, 1, dmg, .35f, 0, x.target);
       event(EV_CAST, a, muzzle, dmg, x.target, dir);
       mem.launch = 0;

@@ -50,6 +50,7 @@ void SimOps::status(Attack a, EntityId j, u8 type, float seconds, float mag) {
     Status* replace = h.status;
     for (auto& v : h.status) {
       if (v.type == type) {
+        if (type == ST_ARMOR && v.until >= until && v.mag > mag) return;
         if (v.until > now && v.src == a.src && v.mag == mag) {
           v.until = std::max(v.until, until);
           return;
@@ -176,7 +177,7 @@ bool SimOps::damage(Attack a, EntityId j, float amount, bool proc, bool melee) {
   if (isStructure(j)) {
     auto& x = s.structures[j - ID_STRUCTURE];
     if (!x.vulnerable || team(a.src) == NEUTRAL) return false;
-    armor = s.suddenDeath ? 0 : 40;
+    armor = s.suddenDeath ? 0 : 65 * (1 - smoothstep(4, 12, s.depth));
     if (src) {
       bool escorted = false;
       for (auto& m : s.minions)
@@ -184,10 +185,19 @@ bool SimOps::damage(Attack a, EntityId j, float amount, bool proc, bool melee) {
           escorted = true;
           break;
         }
-      if (!escorted && !s.suddenDeath) amount *= .4f;
+      // A wave opens the defence. Long-range chip alone cannot replace the escort.
+      if (escorted) amount *= 1.8f;
+      else {
+        bool close = distXZ(src->mv.pos, x.pos) < 16;
+        amount *= close ? 1.f : .12f;
+        if (s.epoch == 3) amount *= 2;
+      }
       if (a.slot == 0 && has(*src, RAM)) amount *= 2;
     }
   }
+  // Ascension exposes the foundations. A successful late push can finish
+  // before the defending team has time to respawn.
+  if (isStructure(j)) amount *= 1 + 3 * smoothstep(630, 960, s.seconds());
   if (src) {
     if (src->isBot)
       amount *= sim.cfg_.difficulty == DF_RECRUIT ? .85f : sim.cfg_.difficulty == DF_NIGHTMARE ? 1.15f : 1.f;
@@ -237,7 +247,10 @@ bool SimOps::damage(Attack a, EntityId j, float amount, bool proc, bool melee) {
     dst->shield -= blocked;
     dst->hp -= amount - blocked;
   }
-  if (src) src->dmgDealt += amount;
+  if (src) {
+    src->dmgDealt += amount;
+    if (dst && proc && (src->kit == NYX || src->kit == KITSURA)) heal(a, a.src, amount * .18f);
+  }
   Attack hit = a;
   hit.sub = bonus;
   event(EV_DAMAGE, hit, pos, amount, j, normalize(pos - body(a.src).center()));

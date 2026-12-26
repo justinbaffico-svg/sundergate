@@ -39,7 +39,7 @@ bool nearestGround(const Ctx& c, Vec3 p, Vec3& dir, float& dist) {
   for (float d = 1.2f; d < 9; d += 1.3f)
     for (int n = 0; n < 12; n++) {
       Vec3 q = dirFromYawPitch(n * TAU / 12, 0); float h = c.w.navHeight(p.x + q.x * d, p.z + q.z * d);
-      if (h > NO_FLOOR && h < p.y + 4) { dir = q; dist = d; return true; }
+      if (h > std::max(-2.5f, std::min(p.y - 3, -1.f)) && h < p.y + 3.2f && c.w.groundY(p.x + q.x * d, p.z + q.z * d, h + .4f) > h - .7f) { dir = q; dist = d; return true; }
     }
   return false;
 }
@@ -222,7 +222,7 @@ bool nearestVoid(const World& w, Vec3 p, float maxD, Vec3& dir, float& dist) {
   return false;
 }
 bool landingSafe(const World& w, Vec3 p, Vec3 dir, float dist) {
-  for (float o : {-1.4f, 0.f, 1.2f}) { float h = w.navHeight(p.x + dir.x * (dist + o), p.z + dir.z * (dist + o)); if (h < NO_FLOOR || h > p.y + 5) return false; }
+  for (float o : {-1.4f, 0.f, 1.2f}) { float h = w.navHeight(p.x + dir.x * (dist + o), p.z + dir.z * (dist + o)); if (h < -2.2f || h > p.y + 3 || w.groundY(p.x + dir.x * (dist + o), p.z + dir.z * (dist + o), h + .4f) < h - .8f) return false; }
   return true;
 }
 bool safeEscape(const Ctx& c, Vec3 want, float dist, Vec3& out) {
@@ -295,6 +295,11 @@ void steer(Ctx& c, InputCmd& cmd) {
       if (nearestGround(c, c.pos, d, dist)) {
         cmd.moveX = d.x; cmd.moveZ = d.z;
         if (!under && mv.vel.y < 1) {
+          if (!mv.jumps && mv.coyoteTick && t <= mv.coyoteTick + secs(.3f)) {
+            cmd.buttons |= BTN_JUMP;
+            m.hopX = d.x; m.hopZ = d.z; m.hopUntil = t + secs(.45f);
+            return;
+          }
           cmd.buttons |= BTN_JUMP;
           if (mv.vel.y < -2.5f && dashReady(c)) cmd.buttons |= BTN_DASH;
           else if (m.pendSlot == NONE8 && mv.vel.y < -2) mobility(c, d);
@@ -362,6 +367,14 @@ void steer(Ctx& c, InputCmd& cmd) {
     if ((c.threat.big || c.threat.eta < .4f) && dashReady(c) && (c.threat.big || c.hpF < .7f)) dash = c.threat.away;
   }
 
+  if (c.pos.y > 3 && mv.grounded && c.w.navHeight(c.pos.x, c.pos.z) < NO_FLOOR) {
+    Vec3 toward; float distance;
+    if (nearestGround(c, c.pos, toward, distance)) {
+      cmd.moveX = toward.x; cmd.moveZ = toward.z;
+      if (distance > 2) cmd.buttons |= BTN_JUMP;
+      return;
+    }
+  }
   if (m.trapped) { want = path; jump = t % 10 == 0; urgent = travel = true; dash = {}; if (nearest > 9 || t % 90 < 45) climbOut(c, path); }
 
   // Unstick: hop, then sidestep and shoot, then burn a movement skill.

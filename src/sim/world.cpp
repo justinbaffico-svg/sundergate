@@ -8,7 +8,7 @@ float smoothMax(float a, float b) {
   return std::max(a, b) + w * w / (4 * .38f);
 }
 bool heals(int ep, float z) {
-  return ep != 3 || std::fabs(z) <= 3;
+  return ep != 3 || std::fabs(z) <= 4.8f;
 }
 } // namespace
 World::World() : d(new Impl) {

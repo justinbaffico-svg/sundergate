@@ -40,7 +40,7 @@ void Sim::init(const MatchConfig& cfg) {
     in_[i].yaw = h.mv.yaw;
     in_[i].aim = h.aim;
   }
-  constexpr float xs[] = {26, 48, 72}, health[] = {4350, 5400, 7350};
+  constexpr float xs[] = {26, 48, 72}, health[] = {5200, 6100, 7400};
   for (int i = 0; i < MAX_STRUCTURES; i++) {
     auto& x = s.structures[i];
     x.alive = 1;
@@ -125,6 +125,8 @@ void SimOps::heroStep(EntityId i) {
   u16 pressed = input.buttons & ~sim.prevButtons_[i];
   sim.prevButtons_[i] = input.buttons;
   if (now % TICK_HZ == 0) xp(i, 1.68f);
+  // The opening wave carries a short-lived armour blessing.
+  if (now == s.startTick + 1) status(from(i), i, ST_ARMOR, 32, 500);
   offer(i, pressed);
   for (int k = 0; k < SLOT_COUNT; k++)
     if (now >= h.readyAt[k] && !h.charges[k] && !(k == 1 && hist.recharge)) h.charges[k] = 1;
@@ -159,6 +161,7 @@ void SimOps::heroStep(EntityId i) {
       if (soil.hit && soil.block < 0 && soil.mat != MT_WOOD && soil.mat != MT_MASONRY)
         heal(from(i), i, h.maxHp * .012f);
     }
+    if (now >= hist.hurt + secs(5)) heal(from(i), i, h.maxHp * .016f);
     if (has(h, SECOND_WIND) && now >= hist.hurt + secs(5)) heal(from(i), i, h.maxHp * .02f);
     if (h.kit == BRAKKA && m.grounded)
       for (auto& c : rt.craters)
@@ -214,6 +217,7 @@ void SimOps::heroStep(EntityId i) {
     auto a = from(i, SLOT_DASH);
     h.readyAt[SLOT_DASH] = now + secs(7);
     h.charges[SLOT_DASH] = 0;
+    if (!heroDef(h.kit).ranged) status(a, i, ST_ARMOR, 2, 55);
     event(EV_DASH, a, start, 5, ID_NONE, normalize(m.dashVel));
     if (has(h, AFTERBURNER)) blast(a, start, 3, h.power, 1.4f, 8);
     if (has(h, QUICKDRAW)) {

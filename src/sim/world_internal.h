@@ -10,7 +10,7 @@ constexpr int NX = GNX / 2, NZ = GNZ / 2, Nodes = NX * NZ;
 constexpr int BX = 44, BZ = 14; // 4 m broadphase bins
 constexpr float Scale = 52, Rift = -1000;
 constexpr u32 Forever = 0xffffffffu;
-constexpr u32 Delay[] = {secs(12), secs(25), secs(18), secs(10)};
+constexpr u32 Delay[] = {secs(12), secs(12), secs(10), secs(5)};
 constexpr u32 Blast = secs(3), Rebuild = secs(5), End = secs(10);
 inline int bx(float x) {
   return clamp(int((x + 88) * .25f), 0, BX - 1);

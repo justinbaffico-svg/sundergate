@@ -74,6 +74,7 @@ void SimOps::cast(EntityId i, u8 slot) {
     m.dashVel = delta / duration;
     if (jump) m.dashVel.y += 12 * (duration - DT);
     m.dashUntil = h.castUntil = now + ticks;
+    if (!def.ranged) status(a, i, ST_ARMOR, 2, 55);
     hist.struck = {};
     hist.dragged = ID_NONE;
     event(EV_DASH, a, p, length(delta), ID_NONE, normalize(m.dashVel));

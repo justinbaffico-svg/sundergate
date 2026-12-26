@@ -57,7 +57,7 @@ void SimOps::timeline() {
   int lost = 0;
   for (auto& x : s.structures)
     if (!x.alive && x.type != SX_GATE) lost++;
-  s.depth = s.seconds() / 60 + .75f * lost + .02f * (s.teamKills[0] + s.teamKills[1]);
+  s.depth = s.seconds() / 60 + .4f * lost + .015f * (s.teamKills[0] + s.teamKills[1]);
   if (s.sunderStart && now == s.sunderStart + SUNDER_TICKS) {
     event(EV_EPOCH, {ID_NONE, KIT_NONE, 0, s.epoch});
     if (s.epoch >= 2) {
