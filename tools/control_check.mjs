@@ -70,6 +70,15 @@ try {
     return { held, released, tapped };
   });
   assert.deepEqual(ledger, { held: true, released: false, tapped: false });
+  const cards = await page.evaluate(() => {
+    SGUI.setTouchOn(true);
+    document.querySelector(".hud-augments").classList.add("is-visible");
+    return Array.from(document.querySelectorAll(".aug-card"), card => {
+      const r = card.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width/2, r.y + r.height/2)?.closest(".aug-card") === card;
+    });
+  });
+  assert.deepEqual(cards, [true, true, true]);
   console.log("Control checks passed");
 } finally {
   await browser.close();
