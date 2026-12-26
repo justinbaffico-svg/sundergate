@@ -28,9 +28,9 @@ advance their wall clock inside a tick.
 
 ## Room policy
 
-Room creation is limited to two active leases and four new rooms per IP per
-rolling day, with 60 creations per rolling day across all IPs. The SQLite
-registry holds only creation leases, which expire after 45 minutes for
+Room creation is limited to three active leases and 25 new rooms per IP per
+rolling day, with 200 creations per rolling day across all IPs. The SQLite
+registry holds only creation leases, which expire after 150 minutes for
 concurrency accounting and are pruned on the next creation after a day.
 Local Wrangler persists these limits across restarts. Use a fresh
 `--persist-to` directory for isolated local test runs. An empty room releases

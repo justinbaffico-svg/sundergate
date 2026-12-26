@@ -20,7 +20,8 @@ export interface Server {
   _srv_pending(slot: number): number;
 }
 const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ";
-const ttl = 45 * 60_000;
+// Long enough for an evening of rematches. Free-plan quota is about 28 room-hours a day.
+const ttl = 150 * 60_000;
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 const missing = () => json({ exists: false, state: null, players: 0 }, 404);
@@ -92,7 +93,7 @@ export class Registry {
         now - ttl,
       )
       .one();
-    if (Number(total) >= 60 || Number(daily) >= 4 || Number(concurrent) >= 2)
+    if (Number(total) >= 200 || Number(daily) >= 25 || Number(concurrent) >= 3)
       return json({ error: "Room limit reached. Try again later." }, 429);
     let code: string;
     do {
