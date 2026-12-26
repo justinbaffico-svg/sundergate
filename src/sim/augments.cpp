@@ -1,5 +1,4 @@
-#include "sim/sim.h"
-#include "sim/augments.h"
+#include "sim/combat.h"
 namespace sg {
 static constexpr AugmentDef cards[] = {
     {"quarry", "Bloodstone", "Carving a crater restores 4% health, once per second.", 1},
@@ -29,41 +28,50 @@ static constexpr AugmentDef cards[] = {
 static_assert(sizeof(cards) / sizeof(cards[0]) == NUM_CARDS);
 int augmentCount() { return NUM_CARDS; }
 const AugmentDef& augmentDef(int i) { return cards[clamp(i, 0, int(NUM_CARDS) - 1)]; }
-} // namespace sg
 
-#include "sim/combat.h"
-namespace sg {
-void SimOps::xp(EntityId i,float amount){
-  auto& h=s.heroes[i];
-  if(h.level==16)return;
-  h.xp+=amount;
-  while(h.xp>=h.xpNext && h.level<16){
-    h.xp-=h.xpNext;
+void SimOps::xp(EntityId i, float amount) {
+  auto& h = s.heroes[i];
+  if (h.level == 16) return;
+  h.xp += amount;
+  while (h.xp >= h.xpNext && h.level < 16) {
+    h.xp -= h.xpNext;
     h.level++;
-    auto& def=heroDef(h.kit);
-    h.maxHp+=def.hpPerLevel;if(h.alive)h.hp+=def.hpPerLevel;
-    h.power+=def.powerPerLevel;h.armor+=1;h.attackSpeed+=.015f;
-    if(h.level%3==0)h.offersQueued++;
-    event(EV_LEVEL_UP,from(i),h.mv.pos,h.level,i);
+    auto& def = heroDef(h.kit);
+    h.maxHp += def.hpPerLevel;
+    if (h.alive) h.hp += def.hpPerLevel;
+    h.power += def.powerPerLevel;
+    h.armor += 1;
+    h.attackSpeed += .015f;
+    if (h.level % 3 == 0) h.offersQueued++;
+    event(EV_LEVEL_UP, from(i), h.mv.pos, h.level, i);
   }
-  if(h.level==16)h.xp=h.xpNext;
+  if (h.level == 16) h.xp = h.xpNext;
 }
-void SimOps::offer(EntityId i,u16 pressed){
-  auto& h=s.heroes[i];auto& start=rt.heroes[i].offerAt;
-  if(h.offer[0]!=255){
-    int choice=(pressed&BTN_AUG1)?0:(pressed&BTN_AUG2)?1:(pressed&BTN_AUG3)?2:-1;
-    if(choice<0 && h.isBot && now>=start+secs(20))choice=sim.rng.below(3);
-    if(choice<0 || h.augmentCount>=MAX_AUGMENTS)return;
-    u8 card=h.offer[choice];h.augments[h.augmentCount++]=card;
-    for(auto& id:h.offer)id=255;
-    event(EV_AUGMENT,from(i,0,card),h.mv.pos,0,i);
-    if(card==FORTIFY)shield(from(i),i,h.maxHp*.2f,1200);
+void SimOps::offer(EntityId i, u16 pressed) {
+  auto& h = s.heroes[i];
+  auto& start = rt.heroes[i].offerAt;
+  if (h.offer[0] != 255) {
+    int choice = (pressed & BTN_AUG1) ? 0 : (pressed & BTN_AUG2) ? 1 : (pressed & BTN_AUG3) ? 2 : -1;
+    if (choice < 0 && h.isBot && now >= start + secs(20)) choice = sim.rng.below(3);
+    if (choice < 0 || h.augmentCount >= MAX_AUGMENTS) return;
+    u8 card = h.offer[choice];
+    h.augments[h.augmentCount++] = card;
+    for (auto& id : h.offer) id = 255;
+    event(EV_AUGMENT, from(i, 0, card), h.mv.pos, 0, i);
+    if (card == FORTIFY) shield(from(i), i, h.maxHp * .2f, 1200);
   }
-  if(h.offersQueued && h.augmentCount<MAX_AUGMENTS){
-    h.offersQueued--;start=now;
-    u8 bag[NUM_CARDS];int n=0;
-    for(int id=0;id<NUM_CARDS;id++)if(!has(h,Augment(id)))bag[n++]=u8(id);
-    for(auto& card:h.offer){int k=sim.rng.below(n);card=bag[k];bag[k]=bag[--n];}
+  if (h.offersQueued && h.augmentCount < MAX_AUGMENTS) {
+    h.offersQueued--;
+    start = now;
+    u8 bag[NUM_CARDS];
+    int n = 0;
+    for (int id = 0; id < NUM_CARDS; id++)
+      if (!has(h, Augment(id))) bag[n++] = u8(id);
+    for (auto& card : h.offer) {
+      int k = sim.rng.below(n);
+      card = bag[k];
+      bag[k] = bag[--n];
+    }
   }
 }
-}
+} // namespace sg
