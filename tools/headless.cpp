@@ -1,6 +1,346 @@
-// STAND-IN (bots lane replaces this): runs a match without graphics.
+// Balancing tool: plays whole matches without graphics, many at once, and says what happened.
+//   sg_headless [--matches 20] [--seed 1] [--threads auto] [--diff 1 | --blue 3 --red 0] [--kits 0,-,2,-,-,5,-,-,-,-]
+//               [--minutes 21] [--timeline [index]] [--probe] [--verify] [--sim-bots] [--json [file]] [--quiet] [--strict]
+// Bots are driven from here through Sim::setInput, exactly like players. That gives each team its own difficulty, keeps
+// bot memory per match (safe across threads) and lets us time thinking apart from simulation. --sim-bots uses the path
+// inside Sim::step instead (one difficulty; single thread, in case the sim keeps bot memory in a global).
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <chrono>
+#include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
+#include <string>
+#include <vector>
+#ifndef __EMSCRIPTEN__
+#include <thread>
+#endif
+#include "sim/bot_internal.h"
 #include "sim/sim.h"
-int main() { auto s = std::make_unique<sg::Sim>(); s->init({}); auto t = std::chrono::steady_clock::now(); for (int i = 0; i < 1800; i++) { s->step(); s->world.events().clear(); s->world.dirtyChunks().clear(); } double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); printf("%.3f ms/tick\n", ms / 1800); }
+using namespace sg;
+
+namespace {
+using Clock = std::chrono::steady_clock;
+double msSince(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
+const char* kDiff[4] = {"recruit", "veteran", "warlord", "nightmare"};
+const char* kSlot[SLOT_COUNT] = {"B", "1", "2", "3", "U", "dash"};
+const char* kEpoch[4] = {"GENESIS", "FRACTURE", "INFERNO", "ASCENSION"};
+
+struct Options {
+  int matches = 20, threads = 0, diff[2] = {DF_VETERAN, DF_VETERAN}, timeline = -1; u32 seed = 1; float minutes = 21;
+  std::array<u8, MAX_HEROES> kits; bool probe = false, verify = false, simBots = false, json = false, quiet = false, strict = false; std::string jsonFile;
+  Options() { kits.fill(KIT_NONE); }
+};
+
+struct HeroResult {
+  u8 kit = 0, team = 0; u32 kills = 0, deaths = 0, assists = 0, ringOuts = 0, ringDeaths = 0, level = 1; float dmg = 0, taken = 0, healed = 0, terrain = 0;
+  u32 casts[SLOT_COUNT] = {}, presses[SLOT_COUNT] = {}, modeTicks[bot::MODE_TITAN + 1] = {}; u32 aliveTicks = 0, fightTicks = 0; float walked = 0;
+};
+struct StuckSpot { u32 seed, tick; u8 hero, kit, mode; Vec3 pos; float vx, vz; };
+struct MatchResult {
+  u32 seed = 0, ticks = 0, hash = 0; u8 winner = NEUTRAL, epoch = 0; bool finished = false; float seconds = 0, firstBlood = -1; u32 towers[2] = {}, titanSpawns = 0, titanCaptures[2] = {}, fights = 0;
+  HeroResult h[MAX_HEROES]; std::vector<StuckSpot> stuck; std::string timeline;
+  double botMs = 0, botMax = 0, simMs = 0, simMax = 0; std::array<u32, 64> simHist{};   // 0.125 ms buckets
+};
+struct Probe { u32 n = 0; float speed = 0, maxSpeed = 0, gravity = 0, carve = 0, life = 0; };
+struct Probes { Probe shot[NUM_HERO_KITS][5]; Probe misc[5]; };
+
+void addf(std::string& s, const char* f, ...) __attribute__((format(printf, 2, 3)));
+void addf(std::string& s, const char* f, ...) { char b[512]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); s += b; }
+
+std::string who(const MatchState& s, EntityId e) {
+  std::string r;
+  if (isHero(e)) addf(r, "%s:%s", s.heroes[e].team == BLUE ? "B" : "R", heroDef(s.heroes[e].kit).id);
+  else if (isMinion(e)) r = "minion"; else if (isStructure(e)) { static const char* n[] = {"outer", "inner", "gate"}; addf(r, "%s %s", e - ID_STRUCTURE < 3 ? "blue" : "red", n[(e - ID_STRUCTURE) % 3]); }
+  else if (e == ID_TITAN) r = "titan"; else if (e == ID_NONE) r = "the rift"; else r = "turret";
+  return r;
+}
+void stamp(std::string& t, const MatchState& s) { int n = int(s.seconds()); addf(t, "[%02d:%02d] ", n / 60, n % 60); }
+
+/// One text row of the lane: towers and gates, minions, heroes (upper case = blue initial, lower case = red).
+void laneRow(std::string& out, const MatchState& s) {
+  char row[82]; std::memset(row, '.', 81); row[81] = 0;
+  auto col = [](float x) { return clamp(int((x + 81) / 2), 0, 80); };
+  for (const Minion& m : s.minions) if (m.alive) row[col(m.pos.x)] = m.team == BLUE ? '>' : '<';
+  for (const Structure& x : s.structures) if (x.alive) row[col(x.pos.x)] = x.type == SX_GATE ? '#' : 'I';
+  if (s.titan.alive) row[col(s.titan.pos.x)] = '@';
+  for (const Hero& h : s.heroes) if (h.alive) { char c = heroDef(h.kit).id[0]; row[col(h.mv.pos.x)] = h.team == BLUE ? char(c - 32) : c; }
+  int up[2] = {}; for (const Hero& h : s.heroes) up[h.team == RED] += h.alive;
+  stamp(out, s); addf(out, "|%s| %dv%d  %u-%u  depth %.1f\n", row, up[0], up[1], s.teamKills[0], s.teamKills[1], s.depth);
+}
+
+void narrate(std::string& t, const MatchState& s, const GameEvent& e) {
+  switch (e.type) {
+    case EV_DEATH: if (!isHero(e.dst)) return; stamp(t, s); addf(t, "%s killed by %s%s\n", who(s, e.dst).c_str(), who(s, e.src).c_str(), e.sub == 1 ? "  RING-OUT" : ""); return;
+    case EV_CAST: if (e.slot != SLOT_ULT || e.kit >= NUM_HERO_KITS) return; stamp(t, s); addf(t, "%s casts %s\n", who(s, e.src).c_str(), heroDef(e.kit).ability[4].name); return;
+    case EV_STRUCTURE_DOWN: stamp(t, s); addf(t, "*** %s falls\n", who(s, e.dst).c_str()); return;
+    case EV_SUNDER_WARN: stamp(t, s); t += "~~~ sundering\n"; return;
+    case EV_EPOCH: stamp(t, s); addf(t, "=== %s\n", kEpoch[e.sub & 3]); return;
+    case EV_TITAN_SPAWN: stamp(t, s); t += "@@@ titan rises\n"; return;
+    case EV_TITAN_CAPTURED: stamp(t, s); addf(t, "@@@ titan taken by %s\n", e.team == BLUE ? "blue" : "red"); return;
+    case EV_SUDDEN_DEATH: stamp(t, s); t += "!!! sudden death\n"; return;
+    default: return;
+  }
+}
+
+u32 mix(u32 h, float v) { u32 b; std::memcpy(&b, &v, 4); return hash32(h * 31 + b); }
+
+MatchResult play(const Options& o, u32 seed, bool timeline, Probes* probes) {
+  auto sim = std::make_unique<Sim>(); MatchConfig cfg; cfg.seed = seed; cfg.difficulty = u8(o.diff[0]);
+  for (int i = 0; i < MAX_HEROES; i++) { cfg.slots[i].kit = o.kits[size_t(i)]; cfg.slots[i].isBot = o.simBots; }
+  sim->init(cfg);
+  std::vector<BotMemory> mem(MAX_HEROES); Rng rng(hash32(seed) | 1); MatchState& s = sim->s; MatchResult r; r.seed = seed;
+  Vec3 mark[MAX_HEROES]; u32 markTick[MAX_HEROES] = {}, want[MAX_HEROES] = {}, count[MAX_HEROES] = {}; bool sawCasts = false, sawStructs = false; Vec3 last[MAX_HEROES]; u16 prev[MAX_HEROES] = {}; u32 oldReady[MAX_HEROES][SLOT_COUNT] = {}, readyCasts[MAX_HEROES][SLOT_COUNT] = {};
+  u8 structUp[MAX_STRUCTURES]; u32 lastFight = 0; std::vector<u16> serials(MAX_PROJECTILES, 0xFFFF);
+  for (int i = 0; i < MAX_STRUCTURES; i++) structUp[i] = s.structures[i].alive;
+  for (int i = 0; i < MAX_HEROES; i++) { r.h[i].kit = s.heroes[i].kit; r.h[i].team = s.heroes[i].team; last[i] = mark[i] = s.heroes[i].mv.pos; }
+  const u32 cap = secs(o.minutes * 60);
+  while (s.phase != PH_ENDED && r.ticks < cap) {
+    InputCmd in[MAX_HEROES]; auto t0 = Clock::now();
+    if (!o.simBots) {
+      for (int i = 0; i < MAX_HEROES; i++) s.heroes[i].isBot = 1;     // bots treat players differently: look like bots while thinking
+      for (int i = 0; i < MAX_HEROES; i++) in[i] = botThink(s, sim->world, i, o.diff[i >= TEAM_SIZE], mem[size_t(i)], rng);
+      for (int i = 0; i < MAX_HEROES; i++) { s.heroes[i].isBot = 0; sim->setInput(i, in[i]); }
+    }
+    double tb = msSince(t0); auto t1 = Clock::now();
+    sim->step(); sim->world.events().clear(); sim->world.dirtyChunks().clear();
+    double ts = msSince(t1); r.ticks++;
+    r.botMs += tb; r.botMax = std::max(r.botMax, tb); r.simMs += ts; r.simMax = std::max(r.simMax, ts); r.simHist[size_t(std::min(63, int(ts * 8)))]++;
+
+    for (const GameEvent& e : sim->events()) {
+      if (e.type == EV_CAST && isHero(e.src) && e.slot < SLOT_COUNT) { r.h[e.src].casts[e.slot]++; sawCasts = true; }
+      if (e.type == EV_DASH && isHero(e.src)) r.h[e.src].casts[SLOT_DASH]++;
+      if (e.type == EV_DEATH && isHero(e.dst)) { if (r.firstBlood < 0) r.firstBlood = s.seconds(); if (e.sub == 1) r.h[e.dst].ringDeaths++; }
+      if (e.type == EV_DAMAGE && isHero(e.src) && isHero(e.dst)) { if (s.tick - lastFight > secs(6)) r.fights++; lastFight = s.tick; }
+      if (e.type == EV_TITAN_SPAWN) r.titanSpawns++;
+      if (e.type == EV_TITAN_CAPTURED && e.team < 2) r.titanCaptures[e.team]++;
+      sawStructs |= e.type == EV_STRUCTURE_DOWN;
+      if (timeline) narrate(r.timeline, s, e);
+    }
+    for (int i = 0; i < MAX_STRUCTURES; i++) if (structUp[i] && !s.structures[i].alive) {
+      structUp[i] = 0; r.towers[i < 3 ? 1 : 0]++;
+      if (timeline && !sawStructs) { stamp(r.timeline, s); addf(r.timeline, "*** %s falls\n", who(s, structureId(i)).c_str()); }
+    }
+    if (timeline && r.ticks % secs(20) == 0) laneRow(r.timeline, s);
+    if (probes) for (int n = 0; n < MAX_PROJECTILES; n++) {
+      const Projectile& p = s.projectiles[n]; if (!p.alive) { serials[size_t(n)] = 0xFFFF; continue; }
+      if (serials[size_t(n)] == p.serial) continue;
+      serials[size_t(n)] = p.serial;
+      Probe* q = p.kit < NUM_HERO_KITS && p.slot < 5 ? &probes->shot[p.kit][p.slot] : p.kit == KIT_NONE && p.slot < 5 ? &probes->misc[p.slot] : nullptr; if (!q) continue;
+      float v = length(p.vel); q->n++; q->speed += v; q->maxSpeed = std::max(q->maxSpeed, v); q->gravity += p.gravity; q->carve += p.carve; q->life += (p.dieTick - p.bornTick) * DT;
+    }
+
+    bool shaking = sundering(s);
+    for (int i = 0; i < MAX_HEROES; i++) {
+      const Hero& h = s.heroes[i]; HeroResult& q = r.h[i];
+      for (int k = 0; k < SLOT_COUNT; k++) {
+        if (h.readyAt[k] > s.tick && h.readyAt[k] > oldReady[i][k] + 3 && oldReady[i][k] <= s.tick) readyCasts[i][k]++;
+        oldReady[i][k] = h.readyAt[k];
+        static const u16 btn[SLOT_COUNT] = {BTN_BASIC, BTN_1, BTN_2, BTN_3, BTN_ULT, BTN_DASH};
+        q.presses[k] += (in[i].buttons & btn[k]) && !(prev[i] & btn[k]);
+      }
+      prev[i] = in[i].buttons;
+      if (!h.alive) { mark[i] = last[i] = h.mv.pos; markTick[i] = r.ticks; want[i] = count[i] = 0; continue; }
+      q.aliveTicks++; q.walked += std::min(distXZ(h.mv.pos, last[i]), 1.f); last[i] = h.mv.pos;
+      if (h.lastHitTick && s.tick - h.lastHitTick < secs(3)) q.fightTicks++;
+      const bot::Mem* bm = reinterpret_cast<const bot::Mem*>(mem[size_t(i)].data); u8 mode; std::memcpy(&mode, &bm->mode, 1); if (mode <= bot::MODE_TITAN) q.modeTicks[mode]++;
+      // Stuck: eight seconds of mostly trying to travel, without leaving a one metre circle.
+      count[i]++; want[i] += std::hypot(in[i].moveX, in[i].moveZ) > .5f && mode != bot::MODE_FIGHT;
+      if (shaking || distance(h.mv.pos, mark[i]) > 1) { mark[i] = h.mv.pos; markTick[i] = r.ticks; want[i] = count[i] = 0; }
+      else if (r.ticks - markTick[i] >= secs(8)) {
+        if (want[i] * 10 > count[i] * 6) r.stuck.push_back({seed, s.tick, u8(i), h.kit, mode, h.mv.pos, in[i].moveX, in[i].moveZ});
+        markTick[i] = r.ticks; want[i] = count[i] = 0;
+      }
+      r.hash = mix(mix(r.hash, h.mv.pos.x + h.hp), h.mv.pos.z);
+    }
+  }
+  r.finished = s.phase == PH_ENDED; r.winner = s.winner; r.epoch = s.epoch; r.seconds = s.seconds(); r.hash = hash32(r.hash ^ sim->world.hash());
+  for (int i = 0; i < MAX_HEROES; i++) {
+    const Hero& h = s.heroes[i]; HeroResult& q = r.h[i];
+    q.kills = h.kills; q.deaths = h.deaths; q.assists = h.assists; q.ringOuts = h.ringOuts; q.level = h.level; q.dmg = h.dmgDealt; q.taken = h.dmgTaken; q.healed = h.healed; q.terrain = h.terrainBroken;
+    if (!sawCasts) for (int k = 0; k < SLOT_COUNT; k++) q.casts[k] = readyCasts[i][k];   // sims that do not announce casts: watch cooldowns
+    else if (!q.casts[SLOT_BASIC]) q.casts[SLOT_BASIC] = readyCasts[i][SLOT_BASIC];
+  }
+  if (timeline) { laneRow(r.timeline, s); stamp(r.timeline, s); addf(r.timeline, "end: %s\n", !r.finished ? "time cap reached" : r.winner == BLUE ? "blue wins" : r.winner == RED ? "red wins" : "draw"); }
+  return r;
+}
+
+/// 95% interval for a proportion (Wilson).
+void wilson(double w, double n, double& lo, double& hi) {
+  if (n <= 0) { lo = 0; hi = 1; return; }
+  double z = 1.96, p = w / n, d = 1 + z * z / n, c = p + z * z / (2 * n), e = z * std::sqrt(p * (1 - p) / n + z * z / (4 * n * n)); lo = (c - e) / d; hi = (c + e) / d;
+}
+
+struct KitTotal { double n = 0, decided = 0, wins = 0, k = 0, d = 0, a = 0, dmg = 0, taken = 0, heal = 0, terrain = 0, ring = 0, ringD = 0, minutes = 0, fight = 0, alive = 0, casts[SLOT_COUNT] = {}, presses[SLOT_COUNT] = {}; };
+
+int usage(const char* bad) {
+  if (bad) fprintf(stderr, "unknown or incomplete option: %s\n", bad);
+  fprintf(stderr,
+          "sg_headless: play matches without graphics and report balance\n"
+          "  --matches N      how many (20); seeds run from --seed upward\n"
+          "  --seed S         first seed (1)\n"
+          "  --threads T      worker threads (all cores)\n"
+          "  --diff D         both teams: 0 recruit, 1 veteran, 2 warlord, 3 nightmare (1)\n"
+          "  --blue D --red D per-team difficulty\n"
+          "  --kits a,b,...   10 kit ids or names, blue first; '-' = random; fewer than 10 leaves the rest random\n"
+          "  --minutes M      stop a match after M minutes (21)\n"
+          "  --timeline [I]   print a text timeline of match I (0)\n"
+          "  --probe          print real projectile speeds and ability ranges against the bots' hint table\n"
+          "  --verify         replay the first match and check it is identical\n"
+          "  --sim-bots       use the sim's own bot loop (one difficulty, one thread)\n"
+          "  --json [FILE]    machine-readable report to FILE, or to stdout instead of the tables\n"
+          "  --strict         exit 1 on nondeterminism, stuck bots or a 5 ms step\n"
+          "  --quiet          no progress\n");
+  return 2;
+}
+bool number(const char* t, double& v) { char* e; v = strtod(t, &e); return e != t && !*e; }
+
+bool parse(int argc, char** argv, Options& o, int& code) {
+  for (int i = 1; i < argc; i++) {
+    std::string a = argv[i]; double v = 0; bool more = i + 1 < argc, num = more && number(argv[i + 1], v);
+    auto need = [&](double lo, double hi) { if (!num || v < lo || v > hi) { code = usage(argv[i]); return false; } i++; return true; };
+    if (a == "--matches") { if (!need(1, 1e6)) return false; o.matches = int(v); }
+    else if (a == "--seed") { if (!need(0, 4294967295.)) return false; o.seed = u32(v); }
+    else if (a == "--threads") { if (!need(1, 256)) return false; o.threads = int(v); }
+    else if (a == "--diff") { if (!need(0, 3)) return false; o.diff[0] = o.diff[1] = int(v); }
+    else if (a == "--blue") { if (!need(0, 3)) return false; o.diff[0] = int(v); }
+    else if (a == "--red") { if (!need(0, 3)) return false; o.diff[1] = int(v); }
+    else if (a == "--minutes") { if (!need(.05, 60)) return false; o.minutes = float(v); }
+    else if (a == "--timeline") { o.timeline = 0; if (num) { o.timeline = int(v); i++; } }
+    else if (a == "--probe") o.probe = true;
+    else if (a == "--verify") o.verify = true;
+    else if (a == "--sim-bots") o.simBots = true;
+    else if (a == "--quiet") o.quiet = true;
+    else if (a == "--strict") o.strict = true;
+    else if (a == "--json") { o.json = true; if (more && argv[i + 1][0] != '-') o.jsonFile = argv[++i]; }
+    else if (a == "--kits" && more) {
+      std::string list = argv[++i]; size_t at = 0; int slot = 0;
+      while (at <= list.size() && slot < MAX_HEROES) {
+        size_t end = std::min(list.find(',', at), list.size()); std::string one = list.substr(at, end - at); int kit = -1;
+        if (one != "-" && !one.empty()) {
+          double k; if (number(one.c_str(), k)) kit = int(k); else for (int n = 0; n < NUM_HERO_KITS; n++) if (one == heroDef(n).id) kit = n;
+          if (kit < 0 || kit >= NUM_HERO_KITS) { code = usage(one.c_str()); return false; }
+        }
+        o.kits[size_t(slot++)] = kit < 0 ? u8(KIT_NONE) : u8(kit); at = end + 1;
+      }
+    } else { code = a == "--help" || a == "-h" ? (usage(nullptr), 0) : usage(argv[i]); return false; }
+  }
+  return true;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  Options o; int code = 0; if (!parse(argc, argv, o, code)) return code;
+  if (o.simBots) { o.threads = 1; if (o.diff[0] != o.diff[1]) { fprintf(stderr, "--sim-bots plays both teams at the blue difficulty\n"); o.diff[1] = o.diff[0]; } }
+#ifdef __EMSCRIPTEN__
+  o.threads = 1;
+#else
+  if (!o.threads) o.threads = std::max(1, int(std::thread::hardware_concurrency()));
+#endif
+  o.threads = std::min(o.threads, o.matches);
+  std::vector<MatchResult> res(size_t(o.matches)); std::vector<std::unique_ptr<Probes>> probes; std::atomic<int> next{0}, done{0}; auto start = Clock::now();
+  for (int t = 0; t < o.threads; t++) probes.push_back(o.probe ? std::make_unique<Probes>() : nullptr);
+  auto work = [&](int t) {
+    for (int n; (n = next++) < o.matches;) {
+      res[size_t(n)] = play(o, o.seed + u32(n), n == o.timeline, probes[size_t(t)].get()); int d = ++done;
+      if (!o.quiet) fprintf(stderr, "\r%d/%d matches", d, o.matches);
+    }
+  };
+#ifdef __EMSCRIPTEN__
+  work(0);
+#else
+  std::vector<std::thread> pool; for (int t = 1; t < o.threads; t++) pool.emplace_back(work, t);
+  work(0); for (auto& t : pool) t.join();
+#endif
+  double wall = msSince(start) / 1000; if (!o.quiet) fprintf(stderr, "\r                              \r");
+  bool same = true; if (o.verify) same = play(o, o.seed, false, nullptr).hash == res[0].hash;
+
+  // ---------- Totals ----------
+  KitTotal kit[NUM_HERO_KITS], all; double wins[2] = {}, undecided = 0, len = 0, lenMin = 1e9, lenMax = 0, bot = 0, sim = 0, botMax = 0, simMax = 0, ticks = 0, kills = 0, ring = 0, fights = 0, blood = 0, bloodN = 0, towers[2] = {}, titans = 0, titanCap[2] = {};
+  double epochs[4] = {}, modes[bot::MODE_TITAN + 1] = {}, modeSum = 0; std::array<u32, 64> hist{}; std::vector<StuckSpot> stuck; std::vector<double> lens;
+  for (const MatchResult& r : res) {
+    bool dec = r.finished && r.winner < 2; if (dec) wins[r.winner]++; else undecided++;
+    len += r.seconds; lenMin = std::min(lenMin, double(r.seconds)); lenMax = std::max(lenMax, double(r.seconds)); lens.push_back(r.seconds); epochs[r.epoch & 3]++;
+    bot += r.botMs; sim += r.simMs; botMax = std::max(botMax, r.botMax); simMax = std::max(simMax, r.simMax); ticks += r.ticks; fights += r.fights; titans += r.titanSpawns;
+    if (r.firstBlood >= 0) { blood += r.firstBlood; bloodN++; }
+    for (int t = 0; t < 2; t++) { towers[t] += r.towers[t]; titanCap[t] += r.titanCaptures[t]; }
+    for (size_t b = 0; b < 64; b++) hist[b] += r.simHist[b];
+    stuck.insert(stuck.end(), r.stuck.begin(), r.stuck.end());
+    for (const HeroResult& h : r.h) {
+      for (KitTotal* k : {&kit[h.kit % NUM_HERO_KITS], &all}) {
+        k->n++; k->decided += dec; k->wins += dec && r.winner == h.team; k->k += h.kills; k->d += h.deaths; k->a += h.assists; k->dmg += h.dmg; k->taken += h.taken; k->heal += h.healed; k->terrain += h.terrain;
+        k->ring += h.ringOuts; k->ringD += h.ringDeaths; k->minutes += r.seconds / 60.; k->fight += h.fightTicks; k->alive += h.aliveTicks;
+        for (int s = 0; s < SLOT_COUNT; s++) { k->casts[s] += h.casts[s]; k->presses[s] += h.presses[s]; }
+      }
+      kills += h.kills; ring += h.ringOuts;
+      for (int m = 0; m <= bot::MODE_TITAN; m++) { modes[m] += h.modeTicks[m]; modeSum += h.modeTicks[m]; }
+    }
+  }
+  std::sort(lens.begin(), lens.end()); double N = o.matches, p99 = 0; { u64 tot = 0, run = 0; for (u32 b : hist) tot += b; for (size_t b = 0; b < 64; b++) { run += hist[b]; if (double(run) >= double(tot) * .99) { p99 = double(b + 1) / 8; break; } } }
+  double decided = wins[0] + wins[1], lo, hi; wilson(wins[0], decided, lo, hi); ticks = std::max(1., ticks);
+
+  // ---------- JSON ----------
+  if (o.json) {
+    std::string j; addf(j, "{\"matches\":%d,\"seed\":%u,\"difficulty\":[%d,%d],\"wallSeconds\":%.2f,\"deterministic\":%s,\n", o.matches, o.seed, o.diff[0], o.diff[1], wall, !o.verify ? "null" : same ? "true" : "false");
+    addf(j, "\"length\":{\"mean\":%.1f,\"min\":%.1f,\"median\":%.1f,\"max\":%.1f},\"wins\":{\"blue\":%.0f,\"red\":%.0f,\"undecided\":%.0f,\"blueCI\":[%.3f,%.3f]},\n", len / N, lenMin, lens[lens.size() / 2], lenMax, wins[0], wins[1], undecided, lo, hi);
+    addf(j, "\"perMatch\":{\"kills\":%.2f,\"ringOuts\":%.2f,\"fights\":%.2f,\"firstBlood\":%.1f,\"towers\":[%.2f,%.2f],\"titans\":%.2f,\"titanCaptures\":[%.2f,%.2f]},\"endEpoch\":[%.0f,%.0f,%.0f,%.0f],\n", kills / N, ring / N, fights / N, bloodN ? blood / bloodN : -1, towers[0] / N, towers[1] / N, titans / N, titanCap[0] / N, titanCap[1] / N, epochs[0], epochs[1], epochs[2], epochs[3]);
+    addf(j, "\"timing\":{\"botMsPerTick\":%.4f,\"botMaxMs\":%.3f,\"simMsPerTick\":%.4f,\"simP99Ms\":%.3f,\"simMaxMs\":%.3f},\n\"heroes\":[", bot / ticks, botMax, sim / ticks, p99, simMax);
+    for (int n = 0; n < NUM_HERO_KITS; n++) {
+      const KitTotal& k = kit[n]; double g = std::max(1., k.n), m = std::max(.01, k.minutes), a, b; wilson(k.wins, k.decided, a, b);
+      addf(j, "%s\n{\"kit\":\"%s\",\"games\":%.0f,\"winRate\":%.4f,\"winCI\":[%.3f,%.3f],\"kills\":%.2f,\"deaths\":%.2f,\"assists\":%.2f,\"dmgPerMin\":%.1f,\"takenPerMin\":%.1f,\"healPerMin\":%.1f,\"terrain\":%.1f,\"ringOuts\":%.3f,\"ringDeaths\":%.3f,\"castsPerMin\":{", n ? "," : "", heroDef(n).id, k.n, k.decided ? k.wins / k.decided : .5, a, b, k.k / g, k.d / g, k.a / g, k.dmg / m, k.taken / m, k.heal / m, k.terrain / g, k.ring / g, k.ringD / g);
+      for (int s = 0; s < SLOT_COUNT; s++) addf(j, "%s\"%s\":%.2f", s ? "," : "", kSlot[s], k.casts[s] / m);
+      j += "}}";
+    }
+    j += "],\n\"stuck\":["; for (size_t n = 0; n < stuck.size(); n++) { const StuckSpot& q = stuck[n]; addf(j, "%s\n{\"seed\":%u,\"tick\":%u,\"hero\":%d,\"kit\":\"%s\",\"mode\":%d,\"pos\":[%.1f,%.1f,%.1f]}", n ? "," : "", q.seed, q.tick, q.hero, heroDef(q.kit).id, q.mode, q.pos.x, q.pos.y, q.pos.z); }
+    j += "],\n\"games\":["; for (size_t n = 0; n < res.size(); n++) {
+      const MatchResult& r = res[n]; addf(j, "%s\n{\"seed\":%u,\"seconds\":%.1f,\"winner\":%d,\"finished\":%s,\"epoch\":%d,\"hash\":%u,\"heroes\":[", n ? "," : "", r.seed, r.seconds, r.winner, r.finished ? "true" : "false", r.epoch, r.hash);
+      for (int i = 0; i < MAX_HEROES; i++) { const HeroResult& h = r.h[i]; addf(j, "%s[\"%s\",%u,%u,%u,%.0f]", i ? "," : "", heroDef(h.kit).id, h.kills, h.deaths, h.assists, h.dmg); }
+      j += "]}";
+    }
+    j += "]}\n";
+    if (o.jsonFile.empty()) fputs(j.c_str(), stdout);
+    else if (FILE* f = fopen(o.jsonFile.c_str(), "w")) { fputs(j.c_str(), f); fclose(f); }
+    else { fprintf(stderr, "cannot write %s\n", o.jsonFile.c_str()); return 2; }
+  }
+
+  // ---------- Tables ----------
+  if (!o.json || !o.jsonFile.empty()) {
+    if (o.timeline >= 0 && o.timeline < o.matches) printf("TIMELINE seed %u   (UPPER = blue, lower = red, > < minions, I tower, # gate, @ titan)\n%s\n", o.seed + u32(o.timeline), res[size_t(o.timeline)].timeline.c_str());
+    printf("%d matches, seeds %u..%u, %s (blue) v %s (red), %.1f s on %d threads (%.0fx real time)\n", o.matches, o.seed, o.seed + u32(o.matches) - 1, kDiff[o.diff[0]], kDiff[o.diff[1]], wall, o.threads, len / std::max(.001, wall));
+    printf("length   mean %.1f min  median %.1f  range %.1f-%.1f   ended in %s %.0f / %s %.0f / %s %.0f / %s %.0f\n", len / N / 60, lens[lens.size() / 2] / 60, lenMin / 60, lenMax / 60, kEpoch[0], epochs[0], kEpoch[1], epochs[1], kEpoch[2], epochs[2], kEpoch[3], epochs[3]);
+    printf("winner   blue %.0f  red %.0f  undecided %.0f   blue share %.0f%% (95%% %.0f-%.0f%%)%s\n", wins[0], wins[1], undecided, decided ? 100 * wins[0] / decided : 50., lo * 100, hi * 100, o.diff[0] == o.diff[1] && decided > 0 && (lo > .5 || hi < .5) ? "  <-- side bias" : "");
+    printf("a match  %.1f kills  %.1f ring-outs  %.1f fights  first blood %.0f s  structures lost: blue %.1f red %.1f  titans %.1f (blue %.1f, red %.1f)\n", kills / N, ring / N, fights / N, bloodN ? blood / bloodN : -1., towers[1] / N, towers[0] / N, titans / N, titanCap[0] / N, titanCap[1] / N);
+    static const char* mn[] = {"hold", "fight", "retreat", "siege", "farm", "relic", "titan"};
+    if (modeSum > 0 && !o.simBots) { printf("time in  "); for (int m = 0; m <= bot::MODE_TITAN; m++) printf("%s %.0f%%  ", mn[m], 100 * modes[m] / modeSum); printf("\n"); }
+    printf("timing   10 bots %.3f ms/tick (max %.2f)   sim step %.3f ms (p99 %.2f, max %.2f)\n\n", bot / ticks, botMax, sim / ticks, p99, simMax);
+    printf("%-9s %5s %14s %5s %5s %5s %5s %7s %7s %6s %7s %5s %5s | casts/min  %5s %5s %5s %5s %5s %5s | %s\n", "hero", "games", "win% (95%)", "K", "D", "A", "KDA", "dmg/m", "taken/m", "heal/m", "terrain", "ring", "fell", "B", "1", "2", "3", "U", "dash", "fight%");
+    for (int n = 0; n <= NUM_HERO_KITS; n++) {
+      const KitTotal& k = n < NUM_HERO_KITS ? kit[n] : all; if (!k.n) continue;
+      double m = std::max(.01, k.minutes), a, b; wilson(k.wins, k.decided, a, b);
+      printf("%-9s %5.0f %4.0f (%2.0f-%3.0f)%s %5.1f %5.1f %5.1f %5.2f %7.0f %7.0f %6.0f %7.0f %5.2f %5.2f |           ", n < NUM_HERO_KITS ? heroDef(n).id : "all", k.n, k.decided ? 100 * k.wins / k.decided : 50., a * 100, b * 100, n < NUM_HERO_KITS && k.decided > 0 && (a > .5 || b < .5) ? "*" : " ", k.k / k.n, k.d / k.n, k.a / k.n, (k.k + k.a) / std::max(1., k.d), k.dmg / m, k.taken / m, k.heal / m, k.terrain / k.n, k.ring / k.n, k.ringD / k.n);
+      for (int s = 0; s < SLOT_COUNT; s++) printf(" %5.1f", k.casts[s] / m);
+      printf(" | %4.0f\n", 100 * k.fight / std::max(1., k.alive));
+    }
+    printf("* = win rate away from 50%% at 95%% confidence\n");
+    std::string waste; if (!o.simBots) for (int n = 0; n < NUM_HERO_KITS; n++) for (int s = 1; s < SLOT_COUNT; s++) if (kit[n].presses[s] >= 20 && kit[n].casts[s] < kit[n].presses[s] * .7) addf(waste, "  %s %s: %.0f presses, %.0f casts\n", heroDef(n).id, kSlot[s], kit[n].presses[s], kit[n].casts[s]);
+    if (!waste.empty()) printf("\nPRESSES THAT DID NOT CAST (blocked, or the bots misjudge readiness)\n%s", waste.c_str());
+    printf("\nSTUCK    %zu (%.2f per match)\n", stuck.size(), double(stuck.size()) / N);
+    for (size_t n = 0; n < stuck.size() && n < 12; n++) { const StuckSpot& q = stuck[n]; printf("  seed %u tick %u (%u:%02u) hero %d %s %s at (%.1f, %.1f, %.1f) wanting (%.1f, %.1f)\n", q.seed, q.tick, q.tick / 1800, q.tick / 30 % 60, q.hero, heroDef(q.kit).id, mn[q.mode % 7], q.pos.x, q.pos.y, q.pos.z, q.vx, q.vz); }
+    if (o.verify) printf("\nDETERMINISM %s\n", same ? "ok" : "FAILED: same seed, different match");
+    if (o.probe) {
+      Probes sum; for (auto& p : probes) for (int a = 0; a < NUM_HERO_KITS; a++) for (int b = 0; b < 5; b++) { Probe &x = sum.shot[a][b]; const Probe& y = p->shot[a][b]; x.n += y.n; x.speed += y.speed; x.maxSpeed = std::max(x.maxSpeed, y.maxSpeed); x.gravity += y.gravity; x.carve += y.carve; x.life += y.life; }
+      for (auto& p : probes) for (int b = 0; b < 5; b++) { sum.misc[b].n += p->misc[b].n; sum.misc[b].speed += p->misc[b].speed; sum.misc[b].gravity += p->misc[b].gravity; }
+      printf("\nPROBE    what the sim does            | what bot_tuning.cpp kKit assumes\n%-9s %-4s %6s %6s %6s %6s | %6s %6s %6s\n", "hero", "slot", "range", "radius", "speed", "grav", "range", "radius", "speed");
+      for (int a = 0; a < NUM_HERO_KITS; a++) for (int b = 0; b < 5; b++) {
+        const AbilityDef& d = heroDef(a).ability[b]; const Probe& q = sum.shot[a][b]; const bot::AbHint& h = bot::kKit[a].ab[b]; double sp = q.n ? q.speed / q.n : 0;
+        bool off = std::fabs(d.range - h.range) > std::max(1.f, h.range * .15f) || std::fabs(d.radius - h.radius) > std::max(.5f, h.radius * .3f) || (q.n && std::fabs(sp - h.speed) > std::max(2.f, h.speed * .15f));
+        printf("%-9s %-4s %6.1f %6.1f %6.1f %6.1f | %6.1f %6.1f %6.1f %s\n", heroDef(a).id, kSlot[b], d.range, d.radius, sp, q.n ? q.gravity / q.n : 0., h.range, h.radius, h.speed, off ? "<--" : "");
+      }
+      static const char* mp[] = {"minion bolt", "siege shell", "tower bolt", "titan rock", "turret shot"}; for (int b = 0; b < 5; b++) if (sum.misc[b].n) printf("%-14s speed %.1f gravity %.1f\n", mp[b], sum.misc[b].speed / sum.misc[b].n, sum.misc[b].gravity / sum.misc[b].n);
+    }
+  }
+  return !same || (o.strict && (!stuck.empty() || simMax > 5)) ? 1 : 0;
+}
