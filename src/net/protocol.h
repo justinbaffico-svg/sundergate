@@ -7,7 +7,7 @@ namespace sg::net {
 // means default constructed state. World chunks cover the state AFTER joinTick.
 // Subsequent ticks include edits even while the remaining chunks are in flight.
 constexpr u8 VERSION = 1, INPUT = 1, FRAME = 2;
-enum Flags : u8 { SNAP = 1, HASH = 2, CHUNK = 4, BEGIN = 8, SUNDER = 16 };
+enum Flags : u8 { SNAP = 1, HASH = 2, SAVE_PART = 4, BEGIN = 8, SUNDER = 16 };
 constexpr size_t INPUT_SIZE = 25, CHUNK_SIZE = 8192, MAX_SAVE = 8 << 20, MAX_FRAME = 1 << 20;
 constexpr int HISTORY = 32;
 using Bytes = std::vector<u8>;
