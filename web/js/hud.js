@@ -220,6 +220,7 @@ export function createHud({
 
   function resetMatch() {
     cache.firstBloodDone = false;
+    cache.lastHud = null;
     cache.lastKillerText = "";
     cache.endShown = false;
     killEntries.length = 0;
@@ -336,6 +337,8 @@ export function createHud({
   function update(hud) {
     if (!hud) return;
     cache.lastHud = hud;
+    // A late join or resync may have missed the first hero death entirely.
+    if (hud.me && !cache.firstBloodDone && hud.heroes?.some(h => h.d > 0)) cache.firstBloodDone = true;
 
     const settings = getSettings();
     const showStats = Boolean(settings.showStats);

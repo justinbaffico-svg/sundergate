@@ -16,7 +16,7 @@ try {
         _sg_input: (...args) => window.cmd = args,
         ccall: () => {},
       })` });
-    if (file.startsWith("/game/")) return route.fulfill({ body: "" });
+    if (file.startsWith("/game/")) return route.fulfill({ body: Buffer.from([0,97,115,109,1,0,0,0]) });
     return route.fulfill({ path: path.join("web", file === "/" ? "index.html" : file) });
   });
   await page.addInitScript(() => {
@@ -104,6 +104,18 @@ try {
     return { forward, turned: turn > 0, buttons, blurred, returned, resumed: frame().slice(0, 5) };
   });
   assert.deepEqual(controls, { forward: 1, turned: true, buttons: 2, blurred: [0,0,0,0,0], returned: true, resumed: [0,0,0,0,0] });
+  const announcements = await page.evaluate(() => {
+    const heroes = Array.from({ length: 10 }, (_, i) =>
+      ({ kit: i, name: "Hero " + i, team: +(i >= 5), alive: true, d: i === 5 ? 1 : 0, hp: 1, x: 0, z: 0 }));
+    SG.hud({ me: { i: 0, kit: 0, alive: true }, heroes, score: [1,0], t: 70 });
+    SG.event(7, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0);
+    SG.event(25, 0, 0, 0, 0, 0, 6, 0, 0, 0, 2);
+    frame();
+    const title = document.querySelector("#hud-announcer-kicker").textContent;
+    frame(3300);
+    return [title, document.querySelector("#hud-announcer-text").textContent];
+  });
+  assert.equal(announcements[0], "RING-OUT");
   console.log("Control checks passed");
 } finally {
   await browser.close();
