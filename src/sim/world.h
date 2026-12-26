@@ -54,6 +54,7 @@ public:
   RayHit raycast(Vec3 from, Vec3 dir, float maxT) const;
   float groundY(float x, float z, float fromY) const;  ///< first surface at or below fromY, or -1000 if it is open rift
   bool resolveCapsule(Vec3& pos, float radius, float height, Vec3& outNormal, bool& grounded) const;  ///< pos = feet
+  bool resolveCapsule(Vec3 previous, Vec3& pos, float radius, float height, Vec3& outNormal, bool& grounded) const;  ///< swept motion, including thin obstacles
 
   // Navigation over the live terrain. 1.6 m columns; refreshed incrementally as the world changes.
   float navHeight(float x, float z) const;    ///< walkable height or -1000
