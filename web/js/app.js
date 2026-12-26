@@ -183,6 +183,10 @@ const lobby = createLobbyClient({
   },
   onStatusChange(conn) {
     screens.setLobbyConnection(conn);
+    if (conn.status === "error" && matchMode === "net") {
+      bridge.quit();
+      leavePlayingUi("lobby");
+    }
   },
   onError(msg) {
     screens.showLobbyError(msg);
