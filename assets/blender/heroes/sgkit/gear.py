@@ -84,25 +84,27 @@ def body(rig, s, m=0, limb=1., torso=1., waist=.8, bust=0., hips=1., shoulder=1.
     return s
 
 
-def ribbon(path, widths, side=(0, 1, 0), nu=4, nv=10, thick=.01, curl=0., wave=0., waves=2., tatter=0., seed=0, sides=None, sharp=60):
+def ribbon(path, widths, side=(0, 1, 0), nu=4, nv=10, thick=.01, curl=0., wave=0., waves=2., tatter=0., seed=0, sides=None, sharp=60, folds=None, trim=None):
     """Cloth strip along a path. widths taper it (0 = point). curl bows it across; tatter eats the edges."""
     P = resample(path, nv)
     W = resample(widths, nv)
     S = np.repeat(norm(side)[None], nv, 0) if sides is None else norm(resample(sides, nv))
     T = norm(np.gradient(P, axis=0))
     N = norm(np.cross(S, T))
-    rs = np.random.RandomState(seed)
+    rs = np.random.RandomState(abs(int(seed * 7919)) % 99991)
     rows = []
     for j in range(nv):
         v = j / (nv - 1)
         u = np.linspace(-1, 1, nu)
         jl = 1 - tatter * rs.uniform(0, 1, nu) * v if tatter else 1
         off = curl * (1 - u * u) * W[j] + wave * v * np.sin(waves * math.pi * v * 2 + u * 1.6 + seed)
+        if folds:
+            off = off + folds[1] * (.25 + .75 * v) * np.sin(folds[0] * math.pi * (u + 1) + seed)
         rows.append(P[j] - np.outer(u * W[j] * jl, S[j]) + np.outer(off, N[j]))
-    return sheet(rows, nu, nv, thick, linear_v=True, sharp=sharp)
+    return sheet(rows, nu, nv, thick, linear_v=True, sharp=sharp, trim=trim, rim='pinch')
 
 
-def skirt(rows, nu=24, nv=8, gap=0., folds=9, fold=.02, thick=.012, power=1.4, phase=0., drop=None, hem=None, sharp=60):
+def skirt(rows, nu=24, nv=8, gap=0., folds=9, fold=.02, thick=.012, power=1.4, phase=0., drop=None, hem=None, sharp=60, trim=None):
     """Lofted garment. rows: (z, cx, rx, ry[, cy]) from top to bottom. gap: opening at the front in degrees.
     folds deepen towards the hem. hem(angle 0..1) -> extra drop of the bottom edge."""
     out = []
@@ -117,7 +119,7 @@ def skirt(rows, nu=24, nv=8, gap=0., folds=9, fold=.02, thick=.012, power=1.4, p
             P[:, 2] += hem(np.linspace(0, 1, n)) * (j / (k - 1)) ** 2
         out.append(P)
     f = lambda u, v: fold * v ** power * np.sin(folds * 2 * np.pi * u + phase) if folds else 0
-    return sheet(out, nu, nv, thick, closed=gap == 0, fold=f, drop=drop, sharp=sharp)
+    return sheet(out, nu, nv, thick, closed=gap == 0, fold=f, drop=drop, sharp=sharp, trim=trim, rim='pinch')
 
 
 def band(c, r, h=.04, thick=.02, seg=18):
@@ -164,3 +166,44 @@ def eyes(centre, y, size, m, bone='head', tilt=18, seg=6):
     """Pair of glowing almond eyes on +X facing side."""
     p = ball(size, seg * 2, 5).rot(roll=-tilt).move(centre[0], y, centre[2]).mat(m).bone(bone)
     return [p, p.mirror()]
+
+
+def face(rig, skin, lip, brow, iris, tris=1500, jaw=1., nose=1., scale=1., brows=True, tilt=0., voxel=.0075, lashes=None):
+    """Human head sculpt on the head bone. Returns [head, eyes...]. Sizes assume a 0.235 m head times scale."""
+    J = rig.J['head']
+    q = lambda x, y, z: J + A([x, y, z]) * scale
+    s = Sculpt(.018 * scale)
+    k = scale
+    s.ell(q(.002, 0, .138), A([.098, .077, .102]) * k, 'head', 0)
+    s.cone(q(.030, 0, .078), q(.072, 0, .034), .058 * k * jaw, .029 * k * jaw, 'head', 0, .05 * k)
+    s.both('cone', q(.055, .040, .100), q(.040, .055, .085), .027 * k, .026 * k, bone='head', mat=0, k=.04 * k)
+    s.cone(q(.092, 0, .128), q(.1115, 0, .094), .0075 * k * nose, .0115 * k * nose, 'head', 0, .012 * k)
+    s.both('cone', q(.0935, .015, .1495), q(.080, .052, .1495 + tilt), .0072 * k, .0042 * k, bone='head', mat=2 if brows else 0, k=.008 * k)
+    s.both('ell', q(.104, .032, .126), A([.022, .021, .0125]) * k, bone='head', mat=0, k=.010 * k, op='-')
+    s.ell(q(.088, 0, .0665), A([.0105, .021, .0050]) * k, 'head', 1, .006 * k)
+    s.ell(q(.0865, 0, .0575), A([.012, .018, .006]) * k, 'head', 1, .006 * k)
+    s.both('ell', q(-.005, .078, .115), A([.017, .009, .026]) * k, bone='head', mat=0, k=.008 * k)
+    s.cone(rig.J['neck'] + [0, 0, -.03], q(-.005, 0, .055), .050 * k, .046 * k, 'neck', 0, .03 * k)
+    out = [s.mesh([skin, lip, brow], tris, voxel, csoft=.003)]
+    white = Mat('#e9e4dc', .25, 0, wear=0, cav=0, var=0)
+    for sg in (1, -1):
+        c = q(.0765, sg * .0315, .1255)
+        e = ball(.0195 * k, 10, 8).rot(pitch=90).move(*c).mat(white)
+        d = norm(e.V - c) @ norm([1, sg * .10, 0])
+        e.tint(iris, (d > .82) * 1.).tint('#050507', (d > .955) * 1.)
+        out.append(e.bone('head'))
+        lid = lashes or brow
+        out.append(tube([q(.094, sg * .012, .1295), q(.0965, sg * .03, .1375), q(.083, sg * .053, .131)], [.002 * k, .0042 * k, .002 * k], 4, 5, caps='pp').mat(lid).bone('head'))
+    return out
+
+
+def on_surface(part, points, d=(1, 0, 0), start=2., lift=.004):
+    """Project points along d onto a part (first hit), lifted back off the surface."""
+    bv = BVHTree.FromPolygons([tuple(v) for v in part.V], part.F)
+    d = norm(d)
+    out = []
+    for p in points:
+        o = A(p, float) - d * start
+        h = bv.ray_cast(Vector(o), Vector(d))[0]
+        out.append((A(h) if h is not None else A(p, float)) - d * lift)
+    return out

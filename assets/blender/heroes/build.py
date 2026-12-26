@@ -28,6 +28,8 @@ def bake(rig, mesh, clip, stance):
     bind = np.array(rig.pos)
     if clip.clamp:
         cb = [i for i, n in enumerate(rig.names) if any(n in c['names'] for c in rig.chains) or n in getattr(rig, 'noclamp', ())]
+        if clip.settle:      # limp arms may sink a little instead of propping the body up
+            cb += [i for i, n in enumerate(rig.names) if n[:-2] in ('forearm', 'hand')]
         w = (mesh['jw'] * ~np.isin(mesh['ji'], cb)).sum(1)
         sel = np.where(w > .6)[0]
         sel = sel[::3]

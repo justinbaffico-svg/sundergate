@@ -23,7 +23,7 @@ class Bin:
             v['byteLength'] += arr.nbytes
             a = dict(bufferView=len(self.views) - 1, byteOffset=off, componentType=5126, count=len(arr), type=kind)
             if minmax:
-                a['min'], a['max'] = [float(arr.min())], [float(arr.max())]
+                a['min'], a['max'] = [short(arr.min())], [short(arr.max())]
             self.acc.append(a)
             return len(self.acc) - 1
         while len(self.b) % 4:
@@ -39,9 +39,14 @@ class Bin:
             a['normalized'] = True
         if minmax:
             f = arr.reshape(len(arr), -1)
-            a['min'], a['max'] = f.min(0).tolist(), f.max(0).tolist()
+            a['min'], a['max'] = [short(x) for x in f.min(0)], [short(x) for x in f.max(0)]
         self.acc.append(a)
         return len(self.acc) - 1
+
+
+def short(x):
+    """Shortest decimal that round-trips a float32."""
+    return float(np.format_float_positional(np.float32(x), unique=True))
 
 
 def u16n(x):

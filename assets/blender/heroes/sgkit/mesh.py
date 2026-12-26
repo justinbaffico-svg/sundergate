@@ -252,6 +252,19 @@ class Part:
         q.bones, q.W, q.tag = list(self.bones), None if self.W is None else self.W.copy(), self.tag
         return q
 
+    def inherit(self, src):
+        """Take bone weights from the nearest vertices of an already skinned part (decals, trim)."""
+        i = np.array([int(np.argmin(((src.V - v) ** 2).sum(1))) for v in self.V])
+        self.bones, self.W = list(src.bones), src.W[i].copy()
+        return self
+
+    def border(self, col, fu=0., fv=0., **kw):
+        """Paint the trim band made by sheet(trim=(fu, fv))."""
+        u, v = self.UV[:, 0], self.UV[:, 1]
+        ft, fb = fv if np.ndim(fv) else (0, fv)
+        t = (fu > 0) & ((u < fu) | (u > 1 - fu)) | (v < ft) | (v > 1 - fb)
+        return self.tint(col, t * 1., **kw)
+
     def mirror(self):
         q = self.copy()
         q.V[:, 1] *= -1
@@ -382,7 +395,7 @@ def vnormals(V, F):
 def join(parts):
     """Merge Parts into one (keeps attributes)."""
     parts = [p for p in parts if p is not None]
-    q = Part(np.vstack([p.V for p in parts]), [], np.vstack([p.UV for p in parts]), parts[0].sharp)
+    q = Part(np.vstack([p.V for p in parts]), [], np.vstack([p.UV for p in parts]), max(p.sharp for p in parts))
     o, F = 0, []
     for p in parts:
         F += [tuple(i + o for i in f) for f in p.F]
@@ -654,13 +667,31 @@ def triangulate_ngons(p):
     return p
 
 
-def sheet(rows, nu, nv, thick=.012, linear_v=False, rim=True, closed=False, fold=None, sharp=60, drop=None):
+def sheet(rows, nu, nv, thick=.012, linear_v=False, rim=True, closed=False, fold=None, sharp=60, drop=None, trim=None):
     """Loft control curves (each (k, 3), left to right as seen from outside, bottom rows last) into a
     thick panel. fold(u, v) -> offset along the normal. drop(u, v) True removes a face (tatters)."""
     cur = np.stack([resample(A(r, float), nu, closed=closed) for r in rows])
     P = np.stack([resample(cur[:, i], nv, linear=linear_v) for i in range(nu)], 1)
-    uu, vv = np.meshgrid(np.arange(nu) / (nu if closed else nu - 1), np.arange(nv) / (nv - 1))
-    g = grid(P, closed_u=closed).flip()
+    us, vs = np.arange(nu) / (nu if closed else nu - 1), np.arange(nv) / (nv - 1)
+    if trim:        # doubled lines so painted borders have a crisp edge
+        fu, fv = trim
+        ft, fb = fv if np.ndim(fv) else (0, fv)
+
+        def refine(x, cuts, P, ax):
+            keep = [i for i, a in enumerate(x) if a in (0, 1) or min([abs(a - c) for c in cuts] + [9]) > .25 / len(x)]
+            y = np.array(sorted([x[i] for i in keep] + [c + d for c in cuts for d in (-.0015, .0015)]))
+            Q = np.moveaxis(P, ax, 0)
+            t = y * (len(x) - 1)
+            i = np.minimum(t.astype(int), len(x) - 2)
+            f = (t - i)[:, None, None]
+            return y, np.moveaxis(Q[i] * (1 - f) + Q[i + 1] * f, 0, ax)
+        if fu and not closed:
+            us, P = refine(us, [fu, 1 - fu], P, 1)
+        c = [v for v in ((ft,) if ft else ()) + ((1 - fb,) if fb else ())]
+        if c:
+            vs, P = refine(vs, c, P, 0)
+    uu, vv = np.meshgrid(us, vs)
+    g = grid(P, closed_u=closed, UV=np.stack([uu, vv], -1)).flip()
     N = vnormals(g.V, g.F)
     if fold is not None:
         g.V = g.V + N * np.ravel(fold(uu, vv) * np.ones_like(uu))[:, None]
@@ -672,9 +703,14 @@ def sheet(rows, nu, nv, thick=.012, linear_v=False, rim=True, closed=False, fold
         return Part(g.V, F, g.UV, sharp)
     th = np.ravel(thick(uu, vv) if callable(thick) else np.full(uu.shape, thick))[:, None]
     n = len(g.V)
+    if rim == 'pinch':      # cloth: both faces meet at the edge, so no rim strip is needed
+        seen = {(f[i], f[(i + 1) % len(f)]) for f in F for i in range(len(f))}
+        for a, b in seen:
+            if (b, a) not in seen:
+                th[a] = th[b] = .0016
     V = np.vstack([g.V + N * th / 2, g.V - N * th / 2])
     F2 = list(F) + [tuple(i + n for i in f[::-1]) for f in F]
-    if rim:
+    if rim is True:
         cnt = {}
         for f in F:
             for i in range(len(f)):
@@ -743,7 +779,7 @@ def leaf(L=.12, w=.05, curl=.02, thick=.004, nu=5, nv=5, point=1.):
     vs = np.linspace(0, 1, nv)
     prof = np.sin(np.pi * vs ** .8) ** .8 * (1 - vs ** 4 * point) + .02
     rows = [[(v * L, -w * p, -curl * v * v * 2 + abs(1) * w * .35 * p), (v * L, 0, -curl * v * v * 2), (v * L, w * p, -curl * v * v * 2 + w * .35 * p)] for v, p in zip(vs, prof)]
-    return sheet(rows, nu, nv, thick, linear_v=True)
+    return sheet(rows, nu, nv, thick, linear_v=True, rim='pinch')
 
 
 def hand(side='r', s=1., pose='grip', fat=1., claw=0., fseg=6):
@@ -914,7 +950,8 @@ class Model:
             out['nrm'].append(N)
             out['col'].append(np.clip(C, 0, 1))
             out['ao'].append(ao)
-            out['rm'].append(np.stack([p.R, p.K], 1)[vi])
+            # keep some diffuse in metals so they hold up without image-based reflections
+            out['rm'].append(np.stack([p.R, p.K * .72], 1)[vi])
             out['et'].append(np.stack([p.E, p.T], 1)[vi])
             out['ji'].append(top[vi])
             out['jw'].append(tw[vi])
