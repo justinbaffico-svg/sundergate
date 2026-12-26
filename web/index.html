@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Sundergate</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;font:14px system-ui}canvas{width:100vw;height:100vh;display:block}#o{position:fixed;top:8px;left:8px;white-space:pre}</style>
+<canvas id="game"></canvas><div id="o"></div>
+<script type="module">
+// STAND-IN (ui lane replaces web/)
+import create from "./game/sundergate.js";
+globalThis.SG={hud(h){o.textContent=`${h.fps} fps  t ${h.t}`;globalThis.lastHud=h},data(d){globalThis.gameData=d},state(s){globalThis.gameState=s},event(){},listener(){}};
+const M=globalThis.M=await create({canvas:game,locateFile:f=>"./game/"+f});const r=Math.min(devicePixelRatio,2);
+game.width=innerWidth*r;game.height=innerHeight*r;M._sg_boot(game.width,game.height,2);
+</script>

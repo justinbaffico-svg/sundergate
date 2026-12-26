@@ -1,0 +1,12 @@
+{
+  "name": "sundergate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "scripts/build.sh web",
+    "test": "scripts/build.sh native && build-native/sg_tests",
+    "shot": "node scripts/shot.mjs"
+  },
+  "devDependencies": { "playwright-core": "1.56.1", "wrangler": "4.177.0" }
+}

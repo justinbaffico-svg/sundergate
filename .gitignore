@@ -1,0 +1,10 @@
+build*/
+dist/
+node_modules/
+.wrangler/
+.DS_Store
+*.blend1
+.dev.vars
+.env
+/shots/
+server/wasm/

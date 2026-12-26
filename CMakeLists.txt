@@ -1,0 +1,38 @@
+cmake_minimum_required(VERSION 3.24)
+project(sundergate CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -fno-exceptions -fno-rtti -ffp-contract=off)
+include_directories(src)
+
+file(GLOB SIM_SRC CONFIGURE_DEPENDS src/sim/*.cpp src/net/*.cpp)
+add_library(sg_sim STATIC ${SIM_SRC})
+
+if(EMSCRIPTEN)
+  file(GLOB CLIENT_SRC CONFIGURE_DEPENDS src/client/*.cpp src/render/*.cpp)
+  add_executable(sundergate ${CLIENT_SRC})
+  target_link_libraries(sundergate sg_sim)
+  target_compile_options(sg_sim PRIVATE -O3 -msimd128)
+  target_compile_options(sundergate PRIVATE -O3 -msimd128)
+  target_link_options(sundergate PRIVATE -O3 -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createSundergate -sENVIRONMENT=web
+    -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sFULL_ES3=0 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=1048576
+    -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPU8,UTF8ToString -sEXPORTED_FUNCTIONS=_malloc,_free
+    --preload-file ${CMAKE_SOURCE_DIR}/assets/runtime@/assets)
+  file(GLOB SERVER_SRC CONFIGURE_DEPENDS src/server/*.cpp)
+  add_executable(sg_server ${SERVER_SRC})
+  target_link_libraries(sg_server sg_sim)
+  target_link_options(sg_server PRIVATE -O3 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createServer -sENVIRONMENT=web,node
+    -sFILESYSTEM=0 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sEXPORTED_RUNTIME_METHODS=HEAPU8 -sEXPORTED_FUNCTIONS=_malloc,_free)
+else()
+  file(GLOB TEST_SRC CONFIGURE_DEPENDS tests/*.cpp)
+  file(GLOB CLIENT_PURE CONFIGURE_DEPENDS src/client/debris.cpp src/client/net_session.cpp src/client/local_session.cpp src/server/*.cpp)
+  target_compile_options(sg_sim PRIVATE -O2 -g)
+  add_executable(sg_tests ${TEST_SRC} ${CLIENT_PURE})
+  target_link_libraries(sg_tests sg_sim)
+  add_executable(sg_headless tools/headless.cpp)
+  target_link_libraries(sg_headless sg_sim)
+endif()
